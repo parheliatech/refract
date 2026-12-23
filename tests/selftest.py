@@ -504,33 +504,92 @@ def test_backlight():
     at a dark laptop because a scene exited badly.
     """
     print("laptop backlight")
+    import shutil
+    import tempfile
+    import unittest.mock as mock
     from refract.core import backlight
 
-    state = {"level": 80, "sets": []}
-    backlight.get = lambda: state["level"]
+    class Panel:
+        def __init__(self, name, level, floor=0, works=True):
+            self.name, self.level, self.floor = name, level, floor
+            self.works = works
 
-    def fake_set(v):
-        state["level"] = int(v)
-        state["sets"].append(int(v))
-        return True
-    backlight.set_level = fake_set
+        def get(self):
+            return None if self.level is None else (self.level, 7500)
 
-    b = backlight.Backlight()
-    check("starts unblanked", b.blanked is False)
-    check("blanking turns the panel off", b.blank() and state["level"] == 0)
-    check("and remembers what it was", b.saved == 80)
-    check("blanking twice is harmless", b.blank() and state["level"] == 0)
-    check("restore puts back the ORIGINAL level",
-          b.restore() and state["level"] == 80,
-          "levels set: %s" % state["sets"])
-    check("restore is safe when nothing was blanked", b.restore() is False)
-    check("and does not touch the panel", state["level"] == 80)
+        def set(self, v):
+            if self.works:
+                self.level = v
+            return self.works
 
-    # a panel with no brightness control must fail gracefully, not crash
-    backlight.get = lambda: None
-    b2 = backlight.Backlight()
-    check("a panel without brightness control just says no",
-          b2.blank() is False and b2.blanked is False)
+    d = tempfile.mkdtemp(prefix="refract-bl-")
+    marker = os.path.join(d, "refract.backlight")
+
+    def using(*controls):
+        return mock.patch.object(backlight, "CONTROLS", controls)
+    try:
+        with mock.patch.object(backlight, "_marker_path", lambda: marker):
+            panel = Panel("logind", 6590)
+            with using(panel):
+                b = backlight.Backlight()
+                check("starts unblanked", b.blanked is False)
+                check("blanking turns the panel off",
+                      b.blank() and panel.level == 0)
+                check("blanking twice is harmless",
+                      b.blank() and panel.level == 0 and b.saved == 6590)
+                check("restore puts back the exact level",
+                      b.restore() and panel.level == 6590
+                      and not os.path.exists(marker))
+                check("restore is safe when nothing was blanked",
+                      b.restore() is False and panel.level == 6590)
+
+                # killed while blanked: the next start puts it back
+                backlight.Backlight().blank()
+                check("a killed run is undone at the next start",
+                      backlight.recover_stale() and panel.level == 6590
+                      and not os.path.exists(marker))
+                backlight.Backlight().blank()
+                panel.level = 3000
+                check("...unless the brightness keys already did",
+                      not backlight.recover_stale() and panel.level == 3000)
+
+            refused = Panel("logind", 6590, works=False)
+            dim = Panel("mutter", 6590, floor=75)
+            with using(refused, dim):
+                b = backlight.Backlight()
+                check("falls back when the first way is refused",
+                      b.blank() and dim.level == 75 and refused.level == 6590)
+                b.restore()
+                check("...and restores through the same one",
+                      dim.level == 6590)
+
+            with using(Panel("logind", None)):
+                b = backlight.Backlight()
+                check("a panel without brightness control just says no",
+                      b.blank() is False and b.blanked is False
+                      and not os.path.exists(marker))
+
+        # picking the panel out of several sysfs entries
+        def entry(name, kind, enabled=None):
+            os.makedirs(os.path.join(d, "bl", name, "device"))
+            with open(os.path.join(d, "bl", name, "type"), "w") as f:
+                f.write(kind + "\n")
+            if enabled:
+                with open(os.path.join(d, "bl", name, "device",
+                                       "enabled"), "w") as f:
+                    f.write(enabled + "\n")
+        with mock.patch.object(backlight, "SYSFS", os.path.join(d, "bl")):
+            check("no backlight at all is None",
+                  backlight._panel_device() is None)
+            entry("amdgpu_bl1", "raw", "disabled")
+            entry("intel_backlight", "raw", "enabled")
+            check("the panel in use is chosen", os.path.basename(
+                backlight._panel_device()) == "intel_backlight")
+            entry("acpi_video0", "firmware")
+            check("a firmware control is preferred", os.path.basename(
+                backlight._panel_device()) == "acpi_video0")
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
 
 
 def test_conflicts():

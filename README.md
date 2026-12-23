@@ -174,7 +174,7 @@ All in the HUD, live; each takes effect immediately.
 | Cancel vehicle motion | *Experimental.* Tries to hold the screens steady when you are a passenger on a turning train, plane or car, using the laptop's own motion sensor. Off by default; only shown when the laptop has such a sensor, and not yet confirmed on a moving vehicle. |
 | Follow my head | Screens stay put until you look more than *Follow threshold* away, then ease after you. |
 | Follow threshold | Degrees of head turn before they follow, 2 to 45. |
-| Blank laptop screen | Dims the laptop panel's backlight while Desk runs, so the screens are yours alone. The mirror keeps working and your brightness keys always still work. |
+| Blank laptop screen | Turns the laptop panel's backlight off while Desk runs, so the screens are yours alone. The mirror keeps working. Leaving Desk brings the light back, and so do the brightness keys. Off by default. |
 | Match desktop layout | Lines the desktop's monitors up in the order you see them so the pointer crosses screens correctly. On by default; it rearranges your desktop while Desk runs and puts it back when you leave. |
 | Reset layout | Back to the defaults. |
 
