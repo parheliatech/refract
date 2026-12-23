@@ -76,6 +76,7 @@ class Hud:
         self.overlay = Overlay(app, HUD_PX)
         self.focused = False
         self._gaze_ref = None
+        self._pointer_from = None  # see on_cursor()
         self._dwell_row = None
         self._dwell_since = 0.0
         self._dwell_done = False
@@ -117,6 +118,7 @@ class Hud:
         self.open = True
         self._confirm_quit = None
         self._gaze_ref = None
+        self._pointer_from = None
         # The row the menu opens on counts as already fired: it is under the
         # gaze before the wearer has chosen anything, so otherwise just
         # reading the menu would change the first setting.
@@ -149,6 +151,10 @@ class Hud:
     def update_gaze(self, app, dt, now):
         """Select by looking, activate by dwelling. No keyboard involved."""
         if not self.open or self.focused or not app.head or not self.rows:
+            return
+        if app.win.is_active():
+            # focus can land after show() stopped waiting for it
+            self._keyboard_arrived()
             return
         rot = app.head_rot()
         fwd = rot @ np.array([0.0, 0.0, -1.0], dtype="f4")
@@ -230,8 +236,17 @@ class Hud:
 
     # -- input ------------------------------------------------------------
 
+    def _keyboard_arrived(self):
+        """We have the keyboard after all: stop head pointing, which sets the
+        row every frame and would undo each arrow press."""
+        if not self.focused:
+            self.focused = True
+            print("  hud: keyboard arrived, head pointing off", flush=True)
+
     def on_key(self, key, mods):
         g = self.app.keys
+        self._keyboard_arrived()         # a key reached us, so it is ours
+        self._pointer_from = None        # the pointer must move to take over
         if key == g.KEY_ESCAPE:
             if self.page != "root":
                 self.page, self.row = ("global" if self.page == "about"
@@ -288,7 +303,20 @@ class Hud:
                 return rect
         return None
 
+    # How far the pointer must travel (NDC, about a third of a row) before it
+    # takes the selection from the keyboard.
+    POINTER_SLACK = 0.04
+
     def on_cursor(self, x, y):
+        """Hover selects, but only once the pointer has really moved since
+        the menu opened or a key was pressed. grab_focus() parks it in the
+        middle of the menu, where a jitter would steal the selection."""
+        if self._pointer_from is None:
+            self._pointer_from = (x, y)
+        x0, y0 = self._pointer_from
+        if max(abs(x - x0), abs(y - y0)) < self.POINTER_SLACK:
+            return True
+        self._pointer_from = (math.inf, math.inf)    # moving: follow freely
         hit = self._hit((x, y))
         if hit:
             self.row = hit[0]

@@ -1191,7 +1191,9 @@ def test_hud_gaze():
     fired = []
     hud = Hud.__new__(Hud)
     pose = [rot_x(0.0)]
-    app = type("A", (), {"head": object(), "grab_focus": lambda self: False,
+    win = type("W", (), {"is_active": lambda self: False})()
+    app = type("A", (), {"head": object(), "win": win,
+                         "grab_focus": lambda self: False,
                          "head_rot": lambda self: pose[0]})()
     hud.app = app
     hud.rows = [Row("link", "first", target="root"),
