@@ -167,7 +167,7 @@ All in the HUD, live; each takes effect immediately.
 | Fill view | Size each screen to fill your field of view (one source pixel on about one panel pixel, which keeps text readable). Off lets you set the size. |
 | Screen size | The width in metres when not filling. |
 | Curve | 0 flat to 1 fully curved, in steps of 0.25. |
-| Smooth lines | Off by default. Steadier thin lines and text edges as you move your head, for more graphics work; turn it off if Desk stops feeling smooth. |
+| Smooth lines | Steadier thin lines and text edges as you move your head. On by default; it is more work for the graphics chip, so turn it off if Desk does not feel fluid. |
 | Spacing | Gap between screens in degrees, in automatic spacing. |
 | Screen angle (0 = auto) | Degrees between neighbouring screens. 0 spaces them edge to edge; a smaller number overlaps them. |
 | Yaw only (steady) | Ignore head tilt and nod so text does not swim; only left/right turns move the view. On by default. |

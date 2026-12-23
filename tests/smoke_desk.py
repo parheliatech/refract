@@ -349,13 +349,13 @@ def main():
     check("= makes them bigger, starting from the filled size",
           desk._screen_width() > s0, "%.2f -> %.2f m" % (s0,
                                                          desk._screen_width()))
-    check("smooth lines are off by default",
-          not any(s.smooth for s in desk.screens))
-    app.config["desk"]["smooth"] = True
-    frame(app)
-    check("...and the setting reaches every screen",
+    check("smooth lines are on by default",
           all(s.smooth for s in desk.screens))
     app.config["desk"]["smooth"] = False
+    frame(app)
+    check("...and the setting reaches every screen",
+          not any(s.smooth for s in desk.screens))
+    del app.config["desk"]["smooth"]
     frame(app)
 
     c0 = desk._cfg("curve")

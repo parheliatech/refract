@@ -36,8 +36,9 @@ DEFAULTS = {
     "fill": True,
     "curve": 0.0,             # 0 flat .. 1 fully curved
     # Four samples per pixel instead of one: steadier thin lines for about
-    # twice the GPU time per screen (1.6 -> 3.2 ms per eye on an HD 620).
-    "smooth": False,
+    # twice the GPU time per screen (1.4 -> 3.1 ms per eye on an HD 620,
+    # where Desk still averaged 55 fps with it on).
+    "smooth": True,
     "spacing": 2.0,           # degrees of gap between screens (auto mode)
     # Degrees between adjacent screens. 0 = auto (no overlap, big turns);
     # anything smaller tightens the arc and lets them overlap.
@@ -281,7 +282,7 @@ class DeskScene(Scene):
             S.Setting("Curve", S.FLOAT, key="curve", section="desk",
                       default=DEFAULTS["curve"], lo=0.0, hi=1.0, step=0.25,
                       on_change=rebuild),
-            S.Setting("Smooth lines (slower)", S.BOOL, key="smooth",
+            S.Setting("Smooth lines", S.BOOL, key="smooth",
                       section="desk", default=DEFAULTS["smooth"]),
             S.Setting("Spacing", S.FLOAT, key="spacing", section="desk",
                       default=DEFAULTS["spacing"], lo=0.0, hi=15.0, step=0.5,
