@@ -1,3 +1,13 @@
+refract (0.1.6) unstable; urgency=medium
+
+  * Refract starts straight in Desk. The home screen, the 360, Play and TAK
+    placeholders and the plugin loader are gone.
+  * Menu: opening it without the keyboard no longer restarts Desk.
+  * Menu: it gets the keyboard back after the monitor layout has changed.
+  * Esc opens the menu instead of leaving Desk; Q does nothing.
+
+ -- Parhelia Technology <60525114+parheliatech@users.noreply.github.com>  Tue, 22 Dec 2026 22:38:55 -0700
+
 refract (0.1.5) unstable; urgency=medium
 
   * Desk: "Smooth lines" draws thin lines and text edges steadier as the

@@ -100,62 +100,6 @@ def test_head_math():
           "%.1f deg about [%.2f %.2f %.2f]" % (ang, *ax))
 
 
-def test_shell_pointer():
-    print("shell pointer math")
-    from refract.core.render import perspective
-    from refract.shell.home import (pick_tile, project_ndc, tile_bounds_ndc,
-                                    tile_center, tile_yaws)
-
-    mvp = perspective(46.0, 16.0 / 9.0)          # eye at origin, looking -Z
-    yaws = tile_yaws(4)
-    bounds = [tile_bounds_ndc(mvp, y) for y in yaws]
-    mid = [((b[0] + b[2]) * 0.5, (b[1] + b[3]) * 0.5) for b in bounds]
-    wide = [b[2] - b[0] for b in bounds]
-    check("all four tiles project", all(b is not None for b in bounds))
-    check("tiles are in view", all(abs(m[0]) < 1.0 for m in mid),
-          "x = " + " ".join("%.2f" % m[0] for m in mid))
-    check("tiles run left to right",
-          all(mid[i][0] < mid[i + 1][0] for i in range(3)))
-    check("tiles do not overlap",
-          all(bounds[i][2] < bounds[i + 1][0] for i in range(3)))
-
-    for i, m in enumerate(mid):
-        check("pointing at tile %d picks it" % i, pick_tile(bounds, m) == i)
-    check("pointing above the tiles picks none",
-          pick_tile(bounds, (mid[0][0], 0.95)) is None)
-    check("pointing far right picks none",
-          pick_tile(bounds, (0.99, 0.0)) is None)
-    check("pointing just inside an edge still picks",
-          pick_tile(bounds, (bounds[0][0] + 1e-3, mid[0][1])) == 0)
-    check("pointing just outside an edge picks none",
-          pick_tile(bounds, (bounds[0][0] - 1e-3, mid[0][1])) is None)
-
-    # A rectilinear projection STRETCHES off-axis: equal angular tiles get
-    # wider in NDC toward the edges, and must stay symmetric.
-    check("outer tiles project wider than inner",
-          wide[0] > wide[1] and wide[3] > wide[2],
-          "widths = " + " ".join("%.3f" % w for w in wide))
-    check("hit boxes are left/right symmetric",
-          abs(wide[0] - wide[3]) < 1e-6 and abs(wide[1] - wide[2]) < 1e-6)
-    # The box midpoint is NOT the projected centre, and should not be: the
-    # quad projects to a trapezoid whose outer edge is stretched further, so
-    # its axis-aligned box sits slightly outward. It must still CONTAIN the
-    # centre -- that is the property hit testing actually relies on.
-    skew = [abs(mid[i][0] - project_ndc(mvp, tile_center(yaws[i]))[0])
-            for i in range(4)]
-    check("hit boxes contain their tile centre",
-          all(pick_tile(bounds, project_ndc(mvp, tile_center(yaws[i]))) == i
-              for i in range(4)),
-          "outward skew = " + " ".join("%.4f" % s for s in skew))
-
-    # A point behind the eye projects to a perfectly plausible NDC. If this
-    # regresses, tiles behind your head become clickable.
-    check("points behind the eye are rejected",
-          project_ndc(mvp, tile_center(math.pi)) is None)
-    check("bounds of a tile behind the eye are None",
-          tile_bounds_ndc(mvp, math.pi) is None)
-
-
 def test_head_conventions():
     """Pitch direction, and Desk's yaw-only steadying."""
     print("head conventions")
@@ -1135,103 +1079,6 @@ def test_fastblit():
     pipe.set_state(Gst.State.NULL)
 
 
-def test_plugin_discovery():
-    """A folder + manifest dropped onto a search root becomes a registered,
-    launchable sub-experience -- and one bad folder cannot break the shell.
-    """
-    print("plugin discovery")
-    import shutil
-    import tempfile
-
-    from refract.core.render import Scene
-    from refract.shell import registry
-
-    base = tempfile.mkdtemp(prefix="refract-plugins-")
-
-    def write(folder, files):
-        d = os.path.join(base, folder)
-        os.makedirs(d)
-        for fn, body in files.items():
-            with open(os.path.join(d, fn), "w") as fh:
-                fh.write(body)
-
-    # a well-formed plugin
-    write("stars", {
-        "experience.toml": ('title = "Stars"\nsubtitle = "sky"\n'
-                            'scene = "scene:StarsScene"\naccent = [1, 2, 3]\n'),
-        "scene.py": ("from refract.core.render import Scene\n"
-                     "class StarsScene(Scene):\n"
-                     "    name = 'stars'\n    title = 'Stars'\n"),
-    })
-    # id from an explicit key, JSON manifest, ":attr" left to default to Scene
-    write("planet", {
-        "experience.json": '{"name": "orrery", "title": "Orrery", '
-                           '"scene": "scene"}',
-        "scene.py": "from refract.core.render import Scene\n",
-    })
-    write("notaplugin", {"readme.txt": "no manifest here\n"})
-    write("broken", {"experience.json": "{ not valid json "})
-    write("nokey", {"experience.toml": 'title = "Nope"\n'})
-    write("desk", {"experience.json": '{"title": "Fake", "scene": "x:Y"}'})
-    # a plugin folder named like a stdlib module must not replace it
-    write("json", {
-        "experience.toml": 'title = "J"\nscene = "scene:JScene"\n',
-        "scene.py": ("from refract.core.render import Scene\n"
-                     "from . import helper\n"
-                     "class JScene(Scene):\n    name = helper.NAME\n"),
-        "helper.py": "NAME = 'json-plugin'\n",
-    })
-    path_before = list(sys.path)
-
-    old = os.environ.get("REFRACT_PLUGIN_PATH")
-    os.environ["REFRACT_PLUGIN_PATH"] = base
-    try:
-        registry.reload()
-        names = [e.name for e in registry.REGISTRY]
-        check("built-ins keep their order, ahead of any plugin",
-              names[:4] == ["desk", "three60", "play", "tak"])
-        check("a folder + manifest is discovered", "stars" in names)
-        check("the 'name' key overrides the folder name",
-              "orrery" in names and "planet" not in names)
-        check("a folder with no manifest is ignored", "notaplugin" not in names)
-        check("an unparseable manifest is skipped, not raised",
-              "broken" not in names)
-        check("a manifest with no 'scene' key is skipped", "nokey" not in names)
-        check("a plugin cannot shadow a built-in",
-              sum(n == "desk" for n in names) == 1
-              and registry.by_name("desk").title == "Desk")
-
-        stars = registry.by_name("stars")
-        check("manifest accent is carried onto the tile",
-              stars.accent == (1, 2, 3))
-        check("a discovered plugin is available with no phase",
-              stars.available and stars.phase == 0)
-        check("the scene factory builds a Scene subclass",
-              isinstance(stars.make_scene(), Scene))
-        check("':attr' defaults to a module-level Scene",
-              isinstance(registry.by_name("orrery").make_scene(), Scene))
-        jscene = registry.by_name("json").make_scene()
-        import json as stdlib_json
-        check("a plugin folder named 'json' does not shadow the stdlib",
-              hasattr(stdlib_json, "dumps")
-              and jscene.name == "json-plugin")
-        check("discovery leaves sys.path untouched", sys.path == path_before)
-    finally:
-        if old is None:
-            os.environ.pop("REFRACT_PLUGIN_PATH", None)
-        else:
-            os.environ["REFRACT_PLUGIN_PATH"] = old
-        if base in sys.path:
-            sys.path.remove(base)
-        for m in [k for k in sys.modules if k.split(".")[0]
-                  in ("stars", "planet", "refract_plugins")]:
-            del sys.modules[m]
-        registry.reload()
-        shutil.rmtree(base, ignore_errors=True)
-    check("reload() with the root gone restores just the built-ins",
-          [e.name for e in registry.REGISTRY] == ["desk", "three60",
-                                                  "play", "tak"])
-
 
 def test_config_load():
     """A broken config.json must not stop boot, and must not be lost."""
@@ -1263,6 +1110,111 @@ def test_config_load():
     finally:
         config.CONFIG_DIR, config.CONFIG_PATH, config.XRDESK_LEGACY_PATH = saved
         shutil.rmtree(d, ignore_errors=True)
+
+
+def test_focus_session():
+    """The pointer session behind click-to-focus must not outlive a monitor
+    change: Desk makes two, and the HUD then lost the keyboard for good."""
+    print("focus session")
+    import unittest.mock as mock
+    from refract.core import displaymode, render, vdisplay
+    made = []
+
+    class Session:
+        def __init__(self, specs, capture=True):
+            self.specs = specs
+            self.dead = self.stopped = False
+            self.moves = self.clicks = 0
+            made.append(self)
+
+        def start(self):
+            pass
+
+        def pump(self, seconds=0.0):
+            return True
+
+        def ready(self):
+            return True
+
+        def frame_sizes(self):
+            return [None, None]
+
+        def move_pointer(self, index, x, y):
+            if self.dead:
+                raise RuntimeError("Unknown stream (0)")
+            self.moves += 1
+
+        def click(self):
+            self.clicks += 1
+
+        def stop(self):
+            self.stopped = True
+
+    app = render.App.__new__(render.App)
+    app._input, app._input_stale = None, False
+    app.windowed, app.monitor = True, "DP-1"
+    app.win = mock.Mock()
+    app.win.is_active.return_value = False
+    app._pump = lambda: None
+    with mock.patch.object(vdisplay, "ScreenCapture", Session), \
+            mock.patch.object(vdisplay, "mirror_input", lambda: True), \
+            mock.patch.object(displaymode, "glasses_connector",
+                              lambda: "DP-1"), \
+            mock.patch.object(displaymode, "list_outputs",
+                              lambda: [{"connector": "eDP-1"}]):
+        app.grab_focus()
+        app.grab_focus()
+        check("the session is kept between uses",
+              len(made) == 1 and made[0].clicks == 2)
+        app.reassert_output_soon()                  # what Desk calls
+        app.grab_focus()
+        check("a layout change replaces it",
+              len(made) == 2 and made[0].stopped and made[1].clicks == 1)
+        made[1].dead = True
+        app.grab_focus()
+        check("streams that died unannounced are retried once",
+              len(made) == 3 and made[2].clicks == 1)
+        app.reassert_output_soon()
+        app.release_pointer()
+        check("the pointer is handed back through a live session too",
+              len(made) == 4 and made[3].moves == 1)
+
+
+def test_hud_gaze():
+    """Without the keyboard the HUD fires whatever is looked at for a second.
+    It must not fire the row it opens on, or just reading the menu changes
+    something."""
+    print("hud gaze")
+    from refract.core.head import rot_x
+    from refract.shell.hud import Hud, Row
+
+    fired = []
+    hud = Hud.__new__(Hud)
+    pose = [rot_x(0.0)]
+    app = type("A", (), {"head": object(), "grab_focus": lambda self: False,
+                         "head_rot": lambda self: pose[0]})()
+    hud.app = app
+    hud.rows = [Row("link", "first", target="root"),
+                Row("link", "a", target="root"),
+                Row("link", "b", target="root")]
+    hud._activate = lambda row: fired.append(row.label)
+    clock = [100.0]
+
+    def look(pitch=0.0, secs=1.5):
+        pose[0] = rot_x(math.radians(pitch))
+        for _ in range(int(secs * 60)):
+            clock[0] += 1.0 / 60.0
+            hud.update_gaze(app, 1.0 / 60.0, clock[0])
+    hud.show()
+    look(secs=5.0)
+    check("reading the menu as it opens fires nothing", fired == [],
+          str(fired))
+    look(pitch=-hud.GAZE_ROW_DEG)
+    check("holding on another row fires it, once", fired == ["a"],
+          str(fired))
+    look()
+    check("coming back to the first row can fire it",
+          fired == ["a", "first"], str(fired))
 
 
 def test_udev_rule():
@@ -1598,63 +1550,45 @@ def test_accel_tap():
 
 
 def test_launch_guard():
-    """A sub-experience whose factory or enter() raises must not take the
-    shell down: the half-started scene is removed, home stays, and the
-    wearer is told."""
+    """A scene whose enter() raises must not take the app down: it is
+    removed, cleaned up, and the wearer is told."""
     print("launch guard")
-    from refract.core.render import App, Scene
-    from refract.shell.registry import SubExperience
+    from refract.core.render import App, FailedScene, Scene
 
     class Fake:
         launch = App.launch
-        _launch_failed = App._launch_failed
+        push = App.push
 
         def __init__(self):
-            self.scenes, self.quit, self.said = [], False, []
+            self.scenes, self.said = [], []
             self.status = type("S", (), {
                 "set_lines": lambda s, lines, ttl=None:
                     self.said.append(lines)})()
 
-    class Home(Scene):
-        name = "home"
-
     exited = []
 
     class Explodes(Scene):
-        name = "boom"
+        name, title = "boom", "Boom"
 
         def enter(self, app):
-            raise RuntimeError("no GPU model")
+            raise RuntimeError("no GPU")
 
         def exit(self, app):
             exited.append(True)
 
-    class Fine(Scene):
-        name = "fine"
-
     app = Fake()
-    home = Home()
-    app.scenes.append(home)
-    bad = SubExperience("boom", "Boom", scene_factory=Explodes)
     check("a scene whose enter() raises is reported as not launched",
-          app.launch(bad) is False)
-    check("...and removed again, with home still running",
-          app.scenes == [home] and not app.quit)
+          app.launch(Explodes()) is False)
     check("...its exit() got a chance to clean up", exited == [True])
-    check("...and the wearer is told", app.said
-          and "Boom failed to start" in app.said[-1][0])
-
-    def factory_raises():
-        raise ImportError("no module named torch")
-    check("a factory that raises is survived too",
-          app.launch(SubExperience("x", "X", scene_factory=factory_raises))
-          is False and app.scenes == [home])
-    ok = SubExperience("fine", "Fine", scene_factory=Fine)
-    check("a working scene launches on top of home",
-          app.launch(ok) and [s.name for s in app.scenes] == ["home", "fine"])
-    check("replace=True swaps it, keeping home",
-          app.launch(ok, replace=True)
-          and [s.name for s in app.scenes] == ["home", "fine"])
+    check("...and only the notice is left on screen",
+          [type(x) for x in app.scenes] == [FailedScene])
+    app.scenes[0].update(app, 0.0)
+    check("...which says what went wrong", "Boom failed" in app.said[-1][0]
+          and "no GPU" in app.said[-1][1], str(app.said))
+    app = Fake()
+    fine = Scene()
+    check("a working scene launches", app.launch(fine)
+          and app.scenes == [fine])
 
 
 def test_follow_easing():
@@ -1959,7 +1893,6 @@ def main():
     test_imu_aux()
     test_head_math()
     test_head_conventions()
-    test_shell_pointer()
     test_head_bob()
     test_temple_tap()
     test_accel_tap()
@@ -1972,13 +1905,14 @@ def main():
     test_desk_carousel()
     test_desk_layout()
     test_fastblit()
-    test_plugin_discovery()
     test_launch_guard()
     test_control_socket()
     test_head_input()
     test_follow_easing()
     test_config_load()
     test_find_glasses()
+    test_focus_session()
+    test_hud_gaze()
     test_udev_rule()
     test_kde_display()
     test_portal_capture()

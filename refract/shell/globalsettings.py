@@ -1,8 +1,7 @@
 """Global Settings: device-wide preferences, in exactly ONE place.
 
-Owned by the shell, not by any container -- these apply whichever
-sub-experience is running, and the concept spec is explicit that they must
-not be duplicated or scattered across containers.
+Owned by the shell, not by Desk: these are about the glasses and the app, and
+must not be duplicated in Desk's own settings.
 
 Built fresh on each open so availability tracks reality (no IMU running
 means the IMU rows are inert rather than lying).

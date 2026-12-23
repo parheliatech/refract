@@ -35,8 +35,8 @@ def main(argv=None):
     ap.add_argument("--test-card", action="store_true",
                     help="run the core-runtime test card scene")
     ap.add_argument("--scene", metavar="NAME",
-                    help="boot straight into a sub-experience (desk, "
-                         "three60, ...) instead of the home screen")
+                    choices=["desk"], help=argparse.SUPPRESS)
+    # ^ Desk is all there is now; accepted so old shortcuts keep working
     ap.add_argument("--windowed", action="store_true",
                     help="window on the laptop instead of fullscreen glasses")
     ap.add_argument("--size-win", default="1920x540")
@@ -93,8 +93,6 @@ def main(argv=None):
               "  Quit it first, or:  python -m refract.ctl quit"
               "   (--allow-second to override)" % other)
         return 1
-    from refract.shell.home import HomeScene
-    from refract.shell.testcard import TestCardScene
 
     sim_rot = parse_sim(a.sim) if a.sim else None
     if sim_rot is not None:
@@ -217,14 +215,11 @@ def main(argv=None):
     print("  hud key      : %s" % " or ".join(app.hud.combo_names))
     print("  output       : %dx%d  eye %dx%d"
           % (app.fb_w, app.fb_h, app.eye_w, app.eye_h))
-    app.push(TestCardScene() if a.test_card else HomeScene())
-    if a.scene:
-        from refract.shell.registry import by_name
-        entry = by_name(a.scene)
-        if entry is None:
-            print("  no such sub-experience: %s" % a.scene)
-        else:
-            app.launch(entry)
+    if a.test_card:
+        from refract.shell.testcard import TestCardScene as FirstScene
+    else:
+        from refract.desk.scene import DeskScene as FirstScene
+    app.launch(FirstScene())
     if a.hud:
         app.hud.show()
     app.run(capture=a.capture, capture_after=a.capture_after)

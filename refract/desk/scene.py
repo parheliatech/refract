@@ -569,7 +569,7 @@ class DeskScene(Scene):
     def update(self, app, dt):
         if self.failed:
             app.status.set_lines(["Refract Desk: %s" % self.failed,
-                                  "Esc  back to Refract home"])
+                                  "Esc  menu, to quit"])
             return
 
         # Runs every frame regardless of what else is going on, so the

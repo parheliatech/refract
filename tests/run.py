@@ -42,10 +42,8 @@ class Suite:
 SUITES = [
     Suite("selftest", "selftest.py",
           "head math, pointer maths, desk arrangement, taps", timeout=60),
-    Suite("home", "smoke_home.py",
-          "launcher: keys, pointer, launch/return", display=True),
     Suite("hud", "smoke_hud.py",
-          "hud: combos, quick-switch, live settings", display=True),
+          "hud: keys, live settings, quitting", display=True),
     Suite("desk", "smoke_desk.py",
           "desk: real monitors, mirror, layout", display=True,
           disruptive=True, timeout=300),

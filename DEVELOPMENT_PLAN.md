@@ -1,8 +1,8 @@
 # Refract — Development Plan
 
 > **Status (2026-08-21; see the resume block below for 2026-10-05):** The core shell works and has been tested wearing
-> the glasses. `python -m refract` opens a home screen; three head-nods open
-> a menu (HUD) over anything running; **Refract Desk** gives you three
+> the glasses. `python -m refract` starts **Desk**; three head-nods or temple
+> taps open a menu (HUD) over it. Desk gives you three
 > virtual monitors, with your laptop screen mirrored onto the middle one and
 > the mouse pointer crossing all three in the order you'd expect; **Display
 > Handoff** hands the desktop back to your laptop and takes it again on
@@ -11,11 +11,21 @@
 > by capturing a screenshot and looking at it, since a clean exit proves
 > nothing about what was actually drawn.
 >
-> **Not built yet:** 360° video, a games hub, a tactical map, and a
-> "live sky" view showing aircraft and satellites overhead. These are
-> planned but not started — see the roadmap near the end of this document.
+> **Desk is all there is (2026-12-22, owner's decision).** The 360 / Play /
+> TAK placeholders, the home screen, the menu's "Switch to" row and the
+> plugin loader are gone; `python -m refract` goes straight into Desk. `Esc`
+> opens the menu instead of leaving, because leaving would end the session.
+> Mentions of them further down are history. Do not re-add a launcher.
 
 > **Where things stand (2026-10-05, night) -- read this first when resuming.**
+> **0.1.6 is released** (2026-12-22, tag `v0.1.6`): Desk only (see above),
+> and two HUD fixes. The click-to-focus session dies on every monitor or
+> layout change, so it is now replaced after one (`App._input_stale`); and
+> the row the HUD opens on no longer fires by dwell, which used to restart
+> Desk, and so change the displays, while the menu was only being read.
+> Window tests can run in a headless `gnome-shell` with its own D-Bus and
+> PipeWire; that does not cover click-to-focus or monitor arrangement.
+>
 > **0.1.5 is released** (2026-12-22, tag `v0.1.5`): Desk "Smooth lines"
 > (4 samples per pixel, on by default), "Blank laptop screen" through logind
 > (GNOME 49 removed the old interface), and the udev rule renamed to
@@ -158,25 +168,14 @@ matters," not "here is the raw hex."
 
 ## What Refract is
 
-Refract is a shell application for VITURE Pro XR glasses on Linux — a home
-screen that lives on the glasses and hosts different "sub-experiences":
-
-- **Desk** — three virtual monitors, working today.
-- **360** — 360°/spatial video playback — planned, not built.
-- **Play** — a hub for games and 3D video — planned, not built.
-- **TAK** — a 3D tactical map — planned, has its own separate design doc.
-- **AeroTrace** — a live 3D picture of the air above you (aircraft,
-  satellites, drones) — a future idea, not started.
+Refract puts **Desk** -- three virtual monitors -- on VITURE Pro XR glasses
+on Linux. That is all it does, on purpose.
 
 Two rules shape almost every design decision, both learned from what makes
 existing XR desktop tools annoying to use:
 
-1. **The home screen only ever shows a simple list of things to launch.**
-   Every setting and toggle lives in the HUD menu instead, reachable in at
-   most two steps from anywhere. This is a hard rule, not a guideline — it's
-   easy to slowly turn a clean launcher into a cluttered control panel one
-   "just this one setting" at a time, and this project deliberately refuses
-   that.
+1. **Every setting lives in the HUD menu**, reachable in at most two steps
+   from anywhere.
 2. **Switching between the glasses and your laptop screen (Display
    Handoff) is a first-class feature**, not an afterthought — it gets its
    own hotkey, its own settings, and its own tests.
@@ -194,9 +193,8 @@ error.
 
 - **One long-running program**, not a separate process per feature. The
   glasses only allow one program to talk to them at a time, and disconnecting
-  and reconnecting is slow and occasionally unstable — so Desk, 360, TAK
-  etc. are all just different "scenes" inside a single running app, switched
-  between instantly with no reconnect.
+  and reconnecting is slow and occasionally unstable — so everything
+  runs inside a single app.
 - **Desk's two side screens are real virtual monitors** created through
   GNOME's own desktop tools — so the mouse, dragging windows, and the
   clipboard all work normally on them, exactly like a real second monitor.
@@ -219,16 +217,11 @@ error.
 
 | Piece | Status |
 |---|---|
-| Home screen (launcher) | done, tested wearing the glasses |
-| HUD menu (settings, switching, quitting) | done, tested wearing the glasses |
+| HUD menu (settings, quitting) | done, tested wearing the glasses |
 | Desk (three virtual monitors) | done, tested wearing the glasses |
 | Display Handoff (park/resume) | working; a few more real-world scenarios still to test |
 | Driver-conflict detection at startup | done |
 | Vehicle motion compensation (Desk) | prototype, off by default; not yet confirmed on a moving vehicle |
-| 360° video | not started |
-| Games/video hub ("Play") | not started |
-| Tactical map ("TAK") | not started — separate design document |
-| Live sky view ("AeroTrace") | future idea, not started |
 
 Cleaned up (2026-08-22): two standalone scripts left over from before
 Refract existed as its own thing — `virtual-monitors.py` (built to hand
@@ -842,23 +835,6 @@ number, and this is checked automatically so it doesn't regress silently.
    confirmation across a few sessions and a second data capture, then
    decide whether to retire the head-bob. See "Direction being tried
    (2026-08-30): temple taps" above.
-9. **360° video** — porting an existing prototype video player into a proper
-   scene, with a way to pick a file while wearing the glasses.
-10. **Play** — a simple launcher for games and 3D videos. Deliberately kept
-    small in scope.
-11. **TAK** — a 3D tactical map. This is a large undertaking with its own
-    separate planning document; won't start until Desk, 360 and Handoff are
-    solid.
-12. **AeroTrace** *(future idea)* — showing real aircraft, satellites and
-    drones in 3D, positioned where they actually are relative to you, using
-    live flight-tracking and satellite-tracking data. Two genuinely hard
-    problems stand between this and being useful: the glasses have no
-    compass, so there's no reliable way to know which real-world direction
-    is "north" without an extra reference step; and aircraft (a few
-    kilometres up) and satellites (hundreds of kilometres up) don't fit
-    naturally on the same simple 3D scale. Both are solvable, just not
-    started.
-
 ---
 
 ## Working with this project
@@ -898,6 +874,3 @@ A few practical habits that have proven worth keeping:
   glasses reconnecting, exclusive USB access, and background processes that
   don't always shut down cleanly. It's also the single most important
   feature, so it deserves real testing time, not just a quick check.
-- **The home screen is the easiest place for scope creep to happen.** The
-  settings-in-the-HUD-only rule exists specifically so nobody is tempted to
-  add "just one more toggle" to the launcher.

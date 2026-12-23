@@ -116,8 +116,7 @@ Depends: python3 (>= 3.10), python3-gi, gir1.2-gtk-4.0, gir1.2-gst-plugins-base-
 Recommends: gnome-shell | plasma-desktop, pipewire, libnotify-bin, zenity
 Suggests: libkscreen-bin
 Description: XR shell for VITURE Pro XR glasses on Linux
- Refract puts a home screen on VITURE Pro XR glasses and hosts experiences
- inside it. Refract Desk gives three virtual monitors (the middle one
+ Refract gives VITURE Pro XR glasses three virtual monitors (the middle one
  mirrors the laptop screen) with a pointer that crosses all of them;
  Display Handoff hands the desktop back to the laptop and takes it again.
  Head tracking, three-nod and temple-tap gestures, and a HUD menu included.
