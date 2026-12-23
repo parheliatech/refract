@@ -554,6 +554,7 @@ class App:
         self._axis_t = 0.0
         self.log_tap = log_tap
         self._input = None                # lazy pointer-input session
+        self._input_stale = False         # ...whose streams have since died
         self.sbs_ours = False             # did WE switch the glasses to SBS?
         self.sbs_ok = False               # is SBS confirmed working right now?
         self.parked = False               # display handed back to the laptop
@@ -783,6 +784,7 @@ class App:
     def _on_monitors_changed(self, model, position, removed, added):
         # Mutter re-places fullscreen windows whenever the monitor set
         # changes; put ours back on the glasses once the change has landed
+        self._input_stale = True
         if not self.windowed and not self.parked:
             self.reassert_output_soon()
 
@@ -914,17 +916,23 @@ class App:
         self._pump()
         if self.win.is_active():
             return True
-        try:
-            inp = self._ensure_input()
-            if inp and inp.ready():
-                w, h = inp.frame_sizes()[0] or (3840, 1080)
-                inp.move_pointer(0, w * 0.5, h * 0.5)
-                inp.click()
-                for _ in range(10):
-                    self._pump()
-                    time.sleep(0.01)
-        except Exception as e:                            # noqa: BLE001
-            print("  focus: click failed: %s" % e, flush=True)
+        for retry in (True, False):
+            try:
+                inp = self._ensure_input()
+                if inp and inp.ready():
+                    w, h = inp.frame_sizes()[0] or (3840, 1080)
+                    inp.move_pointer(0, w * 0.5, h * 0.5)
+                    inp.click()
+                    for _ in range(10):
+                        self._pump()
+                        time.sleep(0.01)
+                break
+            except Exception as e:                        # noqa: BLE001
+                # the streams can die without us hearing of it: once more,
+                # through a new session
+                self._input_stale = True
+                if not retry:
+                    print("  focus: click failed: %s" % e, flush=True)
         return bool(self.win.is_active())
 
     def reassert_output(self):
@@ -957,6 +965,7 @@ class App:
     def reassert_output_soon(self):
         """reassert_output() once a layout change has had time to land. A
         windowed run has nothing to put back."""
+        self._input_stale = True          # a layout change ends its streams
         if not self.windowed:
             self._reassert_at = time.time() + self.REASSERT_AFTER
 
@@ -964,7 +973,7 @@ class App:
         """Put the pointer back on the laptop panel. Left on the glasses
         output it is invisible (our window covers it) and effectively lost."""
         try:
-            inp = self._input
+            inp = self._ensure_input() if self._input else None
             if inp and inp.ready() and len(inp.specs) > 1:
                 size = inp.frame_sizes()[1] or (1920, 1080)
                 inp.move_pointer(1, size[0] * 0.5, size[1] * 0.5)
@@ -975,9 +984,20 @@ class App:
         """A capture session used only for pointer input: the glasses output
         first (to click ourselves into focus), the laptop panel second (to
         hand the pointer back). fakesink -- we want the addressing, not the
-        pixels."""
+        pixels.
+
+        Kept between uses, but its streams do not survive a change of
+        monitors or layout (entering or leaving Desk is both), so it is
+        replaced after one."""
+        if self._input and self._input_stale:
+            try:
+                self._input.stop()
+            except Exception:                             # noqa: BLE001
+                pass
+            self._input = None
         if self._input is not None:
-            return self._input
+            return self._input or None
+        self._input_stale = False
         from refract.core import displaymode
         from refract.core.vdisplay import ScreenCapture, mirror_input
         if not mirror_input():
@@ -996,7 +1016,11 @@ class App:
                 specs.append(("monitor", others[0]))
             self._input = ScreenCapture(specs, capture=False)
             self._input.start()
-            self._input.pump(2.0)
+            # this runs while the wearer waits for the menu: go on as soon
+            # as the streams are there
+            deadline = time.time() + 2.0
+            while not self._input.pump(0.02) and time.time() < deadline:
+                pass
         except Exception as e:                            # noqa: BLE001
             print("  focus: input session failed: %s" % e, flush=True)
             self._input = False                          # do not retry

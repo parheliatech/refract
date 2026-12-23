@@ -1265,6 +1265,116 @@ def test_config_load():
         shutil.rmtree(d, ignore_errors=True)
 
 
+def test_focus_session():
+    """The pointer session behind click-to-focus must not outlive a monitor
+    change: Desk makes two, and the HUD then lost the keyboard for good."""
+    print("focus session")
+    import unittest.mock as mock
+    from refract.core import displaymode, render, vdisplay
+    made = []
+
+    class Session:
+        def __init__(self, specs, capture=True):
+            self.specs = specs
+            self.dead = self.stopped = False
+            self.moves = self.clicks = 0
+            made.append(self)
+
+        def start(self):
+            pass
+
+        def pump(self, seconds=0.0):
+            return True
+
+        def ready(self):
+            return True
+
+        def frame_sizes(self):
+            return [None, None]
+
+        def move_pointer(self, index, x, y):
+            if self.dead:
+                raise RuntimeError("Unknown stream (0)")
+            self.moves += 1
+
+        def click(self):
+            self.clicks += 1
+
+        def stop(self):
+            self.stopped = True
+
+    app = render.App.__new__(render.App)
+    app._input, app._input_stale = None, False
+    app.windowed, app.monitor = True, "DP-1"
+    app.win = mock.Mock()
+    app.win.is_active.return_value = False
+    app._pump = lambda: None
+    with mock.patch.object(vdisplay, "ScreenCapture", Session), \
+            mock.patch.object(vdisplay, "mirror_input", lambda: True), \
+            mock.patch.object(displaymode, "glasses_connector",
+                              lambda: "DP-1"), \
+            mock.patch.object(displaymode, "list_outputs",
+                              lambda: [{"connector": "eDP-1"}]):
+        app.grab_focus()
+        app.grab_focus()
+        check("the session is kept between uses",
+              len(made) == 1 and made[0].clicks == 2)
+        app.reassert_output_soon()                  # what Desk calls
+        app.grab_focus()
+        check("a layout change replaces it",
+              len(made) == 2 and made[0].stopped and made[1].clicks == 1)
+        made[1].dead = True
+        app.grab_focus()
+        check("streams that died unannounced are retried once",
+              len(made) == 3 and made[2].clicks == 1)
+        app.reassert_output_soon()
+        app.release_pointer()
+        check("the pointer is handed back through a live session too",
+              len(made) == 4 and made[3].moves == 1)
+
+
+def test_hud_gaze():
+    """Without the keyboard the HUD fires whatever is looked at for a second.
+    It must not fire the row it opens on: that is "switch to Desk", so just
+    reading the menu restarted Desk and closed the menu, every time."""
+    print("hud gaze")
+    from refract.core.head import rot_x, rot_y
+    from refract.shell.hud import Hud, Row
+
+    class Entry:
+        available = True
+    fired = []
+    hud = Hud.__new__(Hud)
+    pose = [rot_x(0.0)]
+    app = type("A", (), {"head": object(), "grab_focus": lambda self: False,
+                         "head_rot": lambda self: pose[0]})()
+    hud.app = app
+    hud.rows = [Row("chips", "Switch to", entries=[Entry(), Entry()]),
+                Row("link", "a", target="root"),
+                Row("link", "b", target="root")]
+    hud._activate = lambda row: fired.append((row.label, hud.chip))
+    clock = [100.0]
+
+    def look(pitch=0.0, yaw=0.0, secs=1.5):
+        pose[0] = rot_y(math.radians(-yaw)) @ rot_x(math.radians(pitch))
+        for _ in range(int(secs * 60)):
+            clock[0] += 1.0 / 60.0
+            hud.update_gaze(app, 1.0 / 60.0, clock[0])
+    hud.show()
+    look(secs=5.0)
+    check("reading the menu as it opens fires nothing", fired == [],
+          str(fired))
+    look(pitch=-hud.GAZE_ROW_DEG)
+    check("holding on another row fires it, once", fired == [("a", 0)],
+          str(fired))
+    look()
+    check("coming back to the first row can fire it",
+          fired[1:] == [("Switch to", 0)], str(fired))
+    look(yaw=hud.GAZE_CHIP_DEG)
+    check("so does looking along to another choice in it",
+          fired[2:] == [("Switch to", 1)], str(fired))
+
+
 def test_udev_rule():
     """The rule's file name decides whether it works: systemd acts on the
     uaccess tag in 73-seat-late.rules, so ours has to sort before that."""
@@ -1979,6 +2089,8 @@ def main():
     test_follow_easing()
     test_config_load()
     test_find_glasses()
+    test_focus_session()
+    test_hud_gaze()
     test_udev_rule()
     test_kde_display()
     test_portal_capture()

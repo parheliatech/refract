@@ -122,9 +122,12 @@ class Hud:
         self.open = True
         self._confirm_quit = None
         self._gaze_ref = None
-        self._dwell_row = None
+        # The spot the menu opens on counts as already fired: it is under the
+        # gaze before the wearer has chosen anything, and it is "switch to"
+        # the first experience -- reading the menu would restart Desk.
+        self._dwell_row = (0, 0)
         self._dwell_since = 0.0
-        self._dwell_done = False
+        self._dwell_done = True
         self.page = "root"
         self.row = 0
         self.chip = 0
@@ -176,8 +179,10 @@ class Hud:
             chip = int(round(dyaw / self.GAZE_CHIP_DEG))
             self.chip = max(0, min(len(current.entries) - 1, chip))
 
-        if self._dwell_row != self.row:
-            self._dwell_row = self.row
+        # looking along the chips is a new choice too, and starts over
+        spot = (self.row, self.chip if current.kind == "chips" else 0)
+        if self._dwell_row != spot:
+            self._dwell_row = spot
             self._dwell_since = now
             self._dwell_done = False
         elif not self._dwell_done and now - self._dwell_since >= self.DWELL:
