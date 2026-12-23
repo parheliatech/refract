@@ -114,7 +114,7 @@ else
 fi
 
 if [ "${XDG_SESSION_TYPE:-}" != "wayland" ]; then
-  warn "session is '${XDG_SESSION_TYPE:-unknown}', not wayland -- virtual monitors need GNOME/Mutter on Wayland"
+  warn "session is '${XDG_SESSION_TYPE:-unknown}', not wayland -- virtual monitors need a Wayland session (GNOME, or KDE Plasma)"
 else
   ok "wayland session"
 fi
@@ -122,8 +122,12 @@ fi
 if ! python3 -c 'import sys;sys.exit(0)' 2>/dev/null; then die "python broken"; fi
 if command -v gnome-shell >/dev/null; then
   ok "GNOME $(gnome-shell --version 2>/dev/null | awk '{print $3}')"
+elif command -v kwin_wayland >/dev/null || command -v plasmashell >/dev/null; then
+  ok "KDE Plasma (experimental)"
+  command -v kscreen-doctor >/dev/null \
+    || warn "kscreen-doctor not found -- Refract cannot find the glasses' display without it"
 else
-  warn "gnome-shell not found -- Refract drives Mutter directly and needs GNOME"
+  warn "neither GNOME nor KDE Plasma found -- Refract needs one of them"
 fi
 
 if lsusb 2>/dev/null | grep -qi '35ca:'; then

@@ -19,10 +19,12 @@
 > **0.1.5 is released** (2026-12-22, tag `v0.1.5`): Desk "Smooth lines"
 > (4 samples per pixel, on by default), "Blank laptop screen" through logind
 > (GNOME 49 removed the old interface), and the udev rule renamed to
-> `70-refract.rules` so its uaccess tag takes effect. **KDE:** PR #1 is
-> ported to the current code on branch `kde-port`, waiting for its author to
-> test on Plasma; it conflicts with master in `backlight.py` (logind may make
-> its KDE brightness code unnecessary) and `selftest.py`.
+> `70-refract.rules` so its uaccess tag takes effect. **KDE Plasma 6 is
+> experimental:** PR #1 (portal capture in `vdisplay_portal.py`, KScreen in
+> `displaymode_kde.py`), ported to the GTK 4 window and NOT yet run on KDE;
+> its author was asked to test. Its KDE brightness code was dropped: logind
+> covers every desktop. Open: whether KWin honours a repeated
+> `fullscreen_on_monitor()`, and there is no click-to-focus there.
 >
 > **0.1.4 is released:** tag `v0.1.4` on `5d7dfad`, `master` and the tag are
 > pushed (the owner pushes; the agent's pushes are blocked). A `.deb` builds

@@ -1299,6 +1299,131 @@ def test_find_glasses():
           find_glasses([laptop, desk_monitor]) is None)
 
 
+def test_kde_display():
+    """KDE display control, against a faked kscreen-doctor and sysfs."""
+    print("kde display control")
+    import unittest.mock as mock
+    from refract.core import displaymode, displaymode_kde as kde, handoff
+
+    def out(oid, name, w, h, x, **kw):
+        return dict({"id": oid, "name": name, "connected": True,
+                     "enabled": True, "scale": 1.0, "rotation": 1,
+                     "pos": {"x": x, "y": 0}, "currentModeId": "1",
+                     "modes": [{"id": "1", "refreshRate": 60.0,
+                                "size": {"width": w, "height": h}}]}, **kw)
+
+    def edid(vendor, model):
+        e = bytearray(128)
+        n = 0
+        for ch in vendor:
+            n = (n << 5) | (ord(ch) - 0x40)
+        e[8], e[9] = n >> 8, n & 0xFF
+        e[54:72] = b"\0\0\0\xfc\0" + model.encode().ljust(13, b"\n")
+        return bytes(e)
+
+    panel = out(1, "eDP-1", 2400, 1600, 0, scale=1.25)
+    desk = out(2, "DP-2", 1920, 1080, 1920)
+    xr = out(3, "DP-1", 3840, 1080, 3840)
+    raw = edid("CVT", "VITURE")
+    check("EDID vendor and model decode",
+          (kde._pnp_id(raw), kde._edid_model(raw)) == ("CVT", "VITURE"))
+    ids = {"eDP-1": ("LGD", ""), "DP-2": ("DEL", "DELL U2419H"),
+           "DP-1": ("CVT", "VITURE")}
+    app = type("A", (), {"windowed": False, "head": object(),
+                         "parked": False, "sbs_ok": True})()
+
+    state = {"outputs": [panel, desk, xr]}
+    with mock.patch.object(displaymode, "_kde", return_value=True), \
+            mock.patch.object(kde, "_edids", return_value=ids), \
+            mock.patch.object(kde, "_state", side_effect=lambda: state):
+        check("glasses found by EDID, with their mode",
+              displaymode.glasses_mode() == ("DP-1", (3840, 1080))
+              and displaymode.is_sbs("DP-1")
+              and displaymode.wait_for_mode("DP-1", tries=1))
+        check("glasses in side-by-side are healthy",
+              handoff._output_healthy(app) is True)
+        check("layout is in logical pixels",
+              displaymode.logical_layout()[0] == ("eDP-1", 0, 0, 1920, 1280))
+
+        state = {"outputs": [panel, desk]}
+        check("a 1080p desk monitor is not mistaken for the glasses",
+              displaymode.glasses_connector() is None)
+        check("vanished glasses are a loss",
+              handoff._output_healthy(app) is False)
+        state = None
+        check("...but no answer from KScreen is not",
+              handoff._output_healthy(app) is True)
+
+        # both virtual monitors carry the requesting app's name
+        state = {"outputs": [panel, out(7, "Virtual-refract", 1920, 1080, 1920),
+                             out(8, "Virtual-refract", 1920, 1080, 3840)]}
+        names = [r[0] for r in displaymode.logical_layout()]
+        check("same-named virtual monitors stay distinguishable",
+              names == ["eDP-1", "Virtual-refract@7", "Virtual-refract@8"])
+        with mock.patch.object(kde, "_run") as run:
+            displaymode.apply_positions({"eDP-1": (1920, 0),
+                                         "Virtual-refract@7": (0, 0)})
+        check("...and are moved by id",
+              run.call_args[0][0] == ["kscreen-doctor",
+                                      "output.eDP-1.position.1920,0",
+                                      "output.7.position.0,0"])
+
+
+def test_portal_capture():
+    """The portal backend's bookkeeping; the portal itself needs a desktop
+    and someone to answer its dialogs."""
+    print("portal capture")
+    import shutil
+    import tempfile
+    import unittest.mock as mock
+    from refract.core import config, vdisplay
+    from refract.core import vdisplay_portal as vp
+
+    d = tempfile.mkdtemp(prefix="refract-tok-")
+    try:
+        with mock.patch.object(config, "CONFIG_DIR", d), \
+                mock.patch.object(config, "CONFIG_PATH",
+                                  os.path.join(d, "config.json")):
+            held = config._empty()              # as App holds it in memory
+            vp._token_save("a", "1")
+            vp._token_save("b", "2")
+            config.save(held)
+            check("tokens survive the app saving its settings",
+                  vp._tokens_load() == {"a": "1", "b": "2"})
+            check("the token file is private",
+                  os.stat(vp._tokens_path()).st_mode & 0o777 == 0o600)
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+
+    # the second dialog is refused: the first session must not be left open
+    opened, stopped = [], []
+
+    def fake_open(self, wait):
+        opened.append(self.role)
+        if len(opened) == 2:
+            raise RuntimeError("refused")
+    with mock.patch.object(vp._Session, "open", fake_open), \
+            mock.patch.object(vp._Session, "build_pipeline",
+                              lambda self, caps: None), \
+            mock.patch.object(vp._Session, "stop",
+                              lambda self: stopped.append(self.role)):
+        cap = vp.PortalScreenCapture([("virtual", (1920, 1080))] * 2)
+        try:
+            cap.start()
+            raised = False
+        except RuntimeError:
+            raised = True
+    check("a refused dialog closes the sessions already open",
+          raised and stopped == opened and len(set(opened)) == 2
+          and not cap.started)
+
+    want = {n for n in dir(vdisplay.MutterScreenCapture)
+            if not n.startswith("_")}
+    check("both backends offer the same calls",
+          want <= set(dir(vp.PortalScreenCapture)),
+          str(want - set(dir(vp.PortalScreenCapture))))
+
+
 def test_device_prober():
     """The background probe hands over each answer once, and drops one that
     straddled a park/resume (those change the display mode on purpose)."""
@@ -1855,6 +1980,8 @@ def main():
     test_config_load()
     test_find_glasses()
     test_udev_rule()
+    test_kde_display()
+    test_portal_capture()
     test_device_prober()
     print("\n  %d checks passed" % len(PASS))
     return 0

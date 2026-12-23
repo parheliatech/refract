@@ -10,10 +10,13 @@ leave the physical displays permanently wrong -- exactly what Display Handoff
 wants) and Mutter asks on-screen to keep the change.
 """
 
+import os
 import time
 
 import gi                                                 # noqa: F401
 from gi.repository import Gio, GLib
+
+from refract.core.vdisplay import mutter_available
 
 BUS = "org.gnome.Mutter.DisplayConfig"
 PATH = "/org/gnome/Mutter/DisplayConfig"
@@ -26,6 +29,21 @@ VITURE_EDID = ("VITURE", "VTR", "VIT")
 
 
 _PROXY = None
+
+
+def _kde():
+    """Should display control go through kscreen-doctor rather than Mutter?
+
+    Asks which compositor is running and nothing else. The
+    REFRACT_DISPLAY_BACKEND override picks a CAPTURE backend only, so the
+    portal path can be tried on GNOME, whose outputs Mutter still controls.
+    """
+    return not mutter_available()
+
+
+def _kde_mod():
+    from refract.core import displaymode_kde
+    return displaymode_kde
 
 
 def _proxy():
@@ -60,12 +78,16 @@ def find_glasses(monitors):
 
 
 def glasses_connector():
+    if _kde():
+        return _kde_mod().glasses_connector()
     _, _, monitors, _, _ = get_state()
     return find_glasses(monitors)
 
 
 def list_outputs():
     """[{connector, vendor, product, current (w,h,hz) or None, widths_1080}]"""
+    if _kde():
+        return _kde_mod().list_outputs()
     _, _, monitors, _, _ = get_state()
     out = []
     for (conn, vendor, product, ser), modes, mprops in monitors:
@@ -138,6 +160,8 @@ def logical_layout():
     Logical size is the mode divided by the scale -- that, not the pixel
     mode, is the space the pointer travels through.
     """
+    if _kde():
+        return _kde_mod().logical_layout()
     _, _, monitors, logical, _ = get_state()
     modes = {}
     for (conn, vendor, product, ser), ms, _p in monitors:
@@ -162,6 +186,8 @@ def apply_positions(positions, persistent=False):
     Temporary by default, so a crash cannot leave the desktop rearranged
     past logout.
     """
+    if _kde():
+        return _kde_mod().apply_positions(positions, persistent=persistent)
     p, serial, monitors, logical, _props = get_state()
     out = []
     for (x, y, scale, transform, primary, mons, lprops) in logical:
@@ -202,6 +228,9 @@ def wait_for_mode(monitor, mode=SBS_MODE, tries=20, delay=0.5):
     Asks Mutter, like everything else in this module (not xrandr, which
     under Wayland is XWayland's second-hand copy).
     """
+    if _kde():
+        return _kde_mod().wait_for_mode(monitor, mode=mode, tries=tries,
+                                        delay=delay)
     for i in range(tries):
         try:
             _, _, monitors, _, _ = get_state()
@@ -214,6 +243,19 @@ def wait_for_mode(monitor, mode=SBS_MODE, tries=20, delay=0.5):
     return False
 
 
+def glasses_mode():
+    """(connector, (w, h)) of the glasses, in one compositor query; either
+    is None when absent. Raises if the compositor could not be asked, which
+    is not the same as the glasses being gone."""
+    if _kde():
+        return _kde_mod().glasses_mode()
+    _, _, monitors, _, _ = get_state()
+    conn = find_glasses(monitors)
+    return conn, (current_mode(monitors, conn) if conn else None)
+
+
 def is_sbs(monitor):
+    if _kde():
+        return _kde_mod().is_sbs(monitor)
     _, _, monitors, _, _ = get_state()
     return current_mode(monitors, monitor) == SBS_MODE

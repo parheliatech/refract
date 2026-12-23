@@ -113,7 +113,8 @@ Installed-Size: $SIZE
 Maintainer: Parhelia Technology <60525114+parheliatech@users.noreply.github.com>
 Homepage: https://github.com/parheliatech/refract
 Depends: python3 (>= 3.10), python3-gi, gir1.2-gtk-4.0, gir1.2-gst-plugins-base-1.0, gir1.2-gstreamer-1.0, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, gstreamer1.0-pipewire, python3-moderngl, python3-numpy, python3-pil, libgl1, libegl1, zlib1g, libc6 (>= 2.34)
-Recommends: gnome-shell, pipewire, libnotify-bin, zenity
+Recommends: gnome-shell | plasma-desktop, pipewire, libnotify-bin, zenity
+Suggests: libkscreen-bin
 Description: XR shell for VITURE Pro XR glasses on Linux
  Refract puts a home screen on VITURE Pro XR glasses and hosts experiences
  inside it. Refract Desk gives three virtual monitors (the middle one
@@ -121,9 +122,10 @@ Description: XR shell for VITURE Pro XR glasses on Linux
  Display Handoff hands the desktop back to the laptop and takes it again.
  Head tracking, three-nod and temple-tap gestures, and a HUD menu included.
  .
- Needs GNOME on Wayland (it drives Mutter's virtual monitors) and the
- glasses in DisplayPort mode. Bundles VITURE's closed-source runtime
- library, under the VITURE SDK License Agreement (see the copyright file).
+ Needs GNOME on Wayland, or KDE Plasma 6 (experimental, with
+ kscreen-doctor from libkscreen-bin), and the glasses in DisplayPort mode.
+ Bundles VITURE's closed-source runtime library, under the VITURE SDK
+ License Agreement (see the copyright file).
 EOF
 (cd "$STAGE" && find usr -type f -print0 | sort -z | xargs -0 md5sum > DEBIAN/md5sums)
 

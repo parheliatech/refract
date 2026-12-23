@@ -6,6 +6,9 @@ refract (0.1.5) unstable; urgency=medium
     it used) and now turns the backlight fully off.
   * USB access to the glasses no longer depends on the plugdev group: the
     udev rule ran too late for the logged-in user to be given access.
+  * Experimental KDE Plasma 6 support, contributed by Granitosaurus: virtual
+    monitors through the desktop portal, display control through
+    kscreen-doctor.
 
  -- Parhelia Technology <60525114+parheliatech@users.noreply.github.com>  Tue, 22 Dec 2026 21:27:25 -0700
 
