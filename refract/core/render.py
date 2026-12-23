@@ -32,8 +32,22 @@ out vec4 fragColor;
 uniform sampler2D sScreen;
 uniform float uDim;
 uniform float uUseAlpha;
+uniform float uSmooth;
 void main() {
-    vec4 t = texture(sScreen, vUV);
+    vec4 t;
+    if (uSmooth > 0.5) {
+        // Four samples on a rotated grid inside the pixel. A single one lets
+        // thin lines fall between pixels, so they come out uneven and crawl
+        // as the head moves. The -1 mip bias matches the halved spacing.
+        vec2 dx = dFdx(vUV), dy = dFdy(vUV);
+        vec2 a = dx * 0.125 + dy * 0.375, b = dx * 0.375 - dy * 0.125;
+        t = 0.25 * (texture(sScreen, vUV + a, -1.0)
+                    + texture(sScreen, vUV - a, -1.0)
+                    + texture(sScreen, vUV + b, -1.0)
+                    + texture(sScreen, vUV - b, -1.0));
+    } else {
+        t = texture(sScreen, vUV);
+    }
     // Desktop capture arrives as BGRx -- its alpha channel is meaningless
     // (often 0), so opaque screens must FORCE alpha to 1. Only the UI panels,
     // which are drawn with real alpha, ask for it to be honoured.
@@ -326,6 +340,7 @@ class WorldScreen:
         self.size_px = size_px
         self.mipmaps = mipmaps
         self.bgra = bgra
+        self.smooth = False         # four samples per pixel: see SCREEN_FRAG
         self.tex = None
         self._make_texture()
         self.alpha = alpha
@@ -397,6 +412,7 @@ class WorldScreen:
         self.app.screen_prog["uMVP"].write(np.ascontiguousarray(mvp.T))
         self.app.screen_prog["uDim"].value = dim
         self.app.screen_prog["uUseAlpha"].value = 1.0 if self.alpha else 0.0
+        self.app.screen_prog["uSmooth"].value = 1.0 if self.smooth else 0.0
         self.tex.use(0)
         if self.alpha:
             ctx.enable(mgl.BLEND)
@@ -637,6 +653,7 @@ class App:
         self.screen_prog["sScreen"].value = 0
         self.screen_prog["uDim"].value = 1.0
         self.screen_prog["uUseAlpha"].value = 0.0
+        self.screen_prog["uSmooth"].value = 0.0
 
         self.overlay_prog = self.ctx.program(vertex_shader=OVERLAY_VERT,
                                              fragment_shader=OVERLAY_FRAG)
