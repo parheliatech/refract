@@ -9,8 +9,11 @@ changes must never land in the real ~/.config/refract/config.json.
 """
 
 import argparse
+import math
 import os
 import sys
+
+import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -136,6 +139,50 @@ def main():
     app._on_key(app.win, g.KEY_ENTER, 0, g.PRESS, 0)
     frame(app)
     check("enter toggles a bool setting", card.show_panel is False)
+
+    # -- nothing may fight the arrow keys ---------------------------------
+    class NoddingHead:
+        centered = True
+
+    real_rot, real_active = app.head_rot, app.win.is_active
+    c, s = math.cos(math.radians(-30)), math.sin(math.radians(-30))
+    level = np.eye(3, dtype="f4")
+    down = np.array([[1, 0, 0], [0, c, -s], [0, s, c]], dtype="f4")
+    app.head = NoddingHead()
+    app.win.is_active = lambda: False
+    hud.focused, hud.row, hud._gaze_ref = False, 0, None
+    app.head_rot = lambda: level
+    hud.update_gaze(app, 0.016, 1.0)
+    app.head_rot = lambda: down
+    hud.update_gaze(app, 0.016, 1.1)
+    check("without the keyboard, looking down moves the selection",
+          hud.row > 1, "row %d" % hud.row)
+    hud.row = 0
+    app._on_key(app.win, g.KEY_DOWN, 0, g.PRESS, 0)
+    hud.update_gaze(app, 0.016, 1.2)
+    hud.update_gaze(app, 0.016, 9.0)
+    check("an arrow key ends head pointing", hud.row == 1 and hud.focused,
+          "row %d" % hud.row)
+    hud.focused, hud.row = False, 1
+    app.win.is_active = lambda: True
+    hud.update_gaze(app, 0.016, 9.1)
+    check("focus arriving late ends head pointing too",
+          hud.row == 1 and hud.focused)
+    app.head, app.head_rot, app.win.is_active = None, real_rot, real_active
+
+    hud.row = 0
+    frame(app)
+    rect = [r for r in hud.rects if r[0] == 3 and r[1] == "main"][0]
+    px = 0.0
+    py = HUD_RECT[3] - (rect[4] + rect[6]) / 2 * (HUD_RECT[3] - HUD_RECT[1])
+    app._on_key(app.win, g.KEY_DOWN, 0, g.PRESS, 0)
+    hud.on_cursor(px, py)
+    hud.on_cursor(px + 0.005, py)
+    check("a parked pointer does not steal the selection", hud.row == 1,
+          "row %d" % hud.row)
+    hud.on_cursor(px + 0.1, py)
+    check("really moving the pointer still selects", hud.row == 3,
+          "row %d" % hud.row)
 
     # clamping: hammer the low end and the value must stop, not run negative
     hud.row = labels.index("Card distance")
