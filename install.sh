@@ -246,7 +246,7 @@ Type=Application
 Version=1.0
 Name=Refract
 GenericName=XR Shell
-Comment=Virtual monitors and immersive video on VITURE Pro XR glasses
+Comment=Virtual monitors on VITURE Pro XR glasses
 Exec=$LAUNCHER
 TryExec=$LAUNCHER
 Icon=refract
@@ -255,11 +255,7 @@ StartupNotify=true
 Categories=Utility;
 StartupWMClass=refract
 Keywords=XR;VR;AR;glasses;VITURE;monitor;desktop;
-Actions=Desk;Handoff;
-
-[Desktop Action Desk]
-Name=Open Refract Desk
-Exec=$LAUNCHER --scene desk
+Actions=Handoff;
 
 [Desktop Action Handoff]
 Name=Display Handoff (park / resume)
@@ -278,8 +274,7 @@ echo
 ok "installed"
 echo
 say "Launch it from your app grid (search 'Refract'), or:"
-say "    refract               the home screen"
-say "    refract --scene desk  straight into the virtual monitors"
+say "    refract"
 echo
 say "Strongly recommended -- bind Display Handoff to a key, so you can hand"
 say "the desktop back without hunting for a terminal:"

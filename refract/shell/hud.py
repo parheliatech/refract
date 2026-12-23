@@ -1,12 +1,11 @@
-"""The Heads-Up Navigator: quick-switch, container settings, Global Settings.
+"""The Heads-Up Navigator: Desk's settings, Global Settings, quit.
 
 Owned by App, NOT a scene. That is the whole point -- it draws over whatever
 is running, and the scene behind keeps updating and rendering; it only loses
-input focus. Backgrounding a game or a desktop session just to change a
-setting is exactly the failure this product exists to avoid.
+input focus. Leaving Desk just to change a setting would be absurd.
 
 Reachability rule (DEVELOPMENT_PLAN.md): every settings surface is at most
-two steps from anywhere. Toggle the HUD (1) and the active container's
+two steps from anywhere. Toggle the HUD (1) and Desk's
 settings are already on screen; Global Settings is one Enter away (2).
 
 Head-locked, screen-space. The world-locked variant is deliberately NOT
@@ -22,7 +21,6 @@ import numpy as np
 from refract.core import settings as S
 from refract.core.render import Overlay, _font
 from refract.shell.globalsettings import about_schema, global_schema
-from refract.shell.registry import REGISTRY
 
 HUD_PX = (1152, 864)
 # 4:3 in pixels and in NDC-against-the-eye-viewport, so nothing is stretched
@@ -62,13 +60,11 @@ class Row:
     filled in by the renderer so the pointer and the keyboard agree on what
     is where."""
 
-    def __init__(self, kind, label="", setting=None, target=None,
-                 entries=None):
-        self.kind = kind          # chips | setting | link
+    def __init__(self, kind, label="", setting=None, target=None):
+        self.kind = kind          # setting | link | quit
         self.label = label
         self.setting = setting
         self.target = target
-        self.entries = entries or []
 
 
 class Hud:
@@ -77,7 +73,6 @@ class Hud:
         self.open = False
         self.page = "root"
         self.row = 0
-        self.chip = 0
         self.overlay = Overlay(app, HUD_PX)
         self.focused = False
         self._gaze_ref = None
@@ -122,15 +117,14 @@ class Hud:
         self.open = True
         self._confirm_quit = None
         self._gaze_ref = None
-        # The spot the menu opens on counts as already fired: it is under the
-        # gaze before the wearer has chosen anything, and it is "switch to"
-        # the first experience -- reading the menu would restart Desk.
-        self._dwell_row = (0, 0)
+        # The row the menu opens on counts as already fired: it is under the
+        # gaze before the wearer has chosen anything, so otherwise just
+        # reading the menu would change the first setting.
+        self._dwell_row = 0
         self._dwell_since = 0.0
         self._dwell_done = True
         self.page = "root"
         self.row = 0
-        self.chip = 0
         self._key = None
 
     def close(self):
@@ -150,23 +144,19 @@ class Hud:
     # fires. Dwell has to be long enough that merely reading a row does not
     # trigger it, short enough not to feel stuck.
     GAZE_ROW_DEG = 7.0
-    GAZE_CHIP_DEG = 9.0
     DWELL = 1.1
 
     def update_gaze(self, app, dt, now):
         """Select by looking, activate by dwelling. No keyboard involved."""
         if not self.open or self.focused or not app.head or not self.rows:
             return
-        from refract.desk.scene import head_yaw_deg
         rot = app.head_rot()
         fwd = rot @ np.array([0.0, 0.0, -1.0], dtype="f4")
         pitch = math.degrees(math.asin(max(-1.0, min(1.0, float(fwd[1])))))
-        yaw = head_yaw_deg(rot)
         if self._gaze_ref is None:
-            self._gaze_ref = (pitch, yaw)
+            self._gaze_ref = pitch
             return
-        dpitch = pitch - self._gaze_ref[0]
-        dyaw = yaw - self._gaze_ref[1]
+        dpitch = pitch - self._gaze_ref
 
         # looking DOWN moves down the list
         row = int(round(-dpitch / self.GAZE_ROW_DEG))
@@ -175,14 +165,9 @@ class Hud:
             self.row = row
             self._dwell_row = None
         current = self.rows[self.row]
-        if current.kind == "chips" and current.entries:
-            chip = int(round(dyaw / self.GAZE_CHIP_DEG))
-            self.chip = max(0, min(len(current.entries) - 1, chip))
 
-        # looking along the chips is a new choice too, and starts over
-        spot = (self.row, self.chip if current.kind == "chips" else 0)
-        if self._dwell_row != spot:
-            self._dwell_row = spot
+        if self._dwell_row != self.row:
+            self._dwell_row = self.row
             self._dwell_since = now
             self._dwell_done = False
         elif not self._dwell_done and now - self._dwell_since >= self.DWELL:
@@ -203,7 +188,6 @@ class Hud:
             self._confirm_quit = None
         rows = []
         if self.page == "root":
-            rows.append(Row("chips", "Switch to", entries=REGISTRY))
             scene = self.app.scene
             schema = scene.settings_schema() if scene else []
             for s in schema:
@@ -235,7 +219,7 @@ class Hud:
         scene = self.app.scene
         vals = tuple(S.format_value(self.app, r.setting)
                      for r in self.rows if r.setting)
-        return (self.page, self.row, self.chip,
+        return (self.page, self.row,
                 scene.title if scene else "", vals, dwell, self.focused,
                 tuple(r.label for r in self.rows))
 
@@ -266,10 +250,7 @@ class Hud:
             return True
         if key in (g.KEY_LEFT, g.KEY_RIGHT):
             step = 1 if key == g.KEY_RIGHT else -1
-            if row.kind == "chips":
-                self.chip = max(0, min(len(row.entries) - 1,
-                                       self.chip + step))
-            elif row.kind == "setting":
+            if row.kind == "setting":
                 S.adjust(self.app, row.setting, step)
             return True
         if key in (g.KEY_ENTER, g.KEY_KP_ENTER, g.KEY_SPACE):
@@ -290,13 +271,7 @@ class Hud:
                 self._confirm_quit = time.time()
             return
         self._confirm_quit = None
-        if row.kind == "chips":
-            entry = row.entries[self.chip]
-            if not entry.available:
-                return
-            self.close()
-            self.app.launch(entry, replace=True)
-        elif row.kind == "link":
+        if row.kind == "link":
             self.page = row.target
             self.row = 0
         elif row.kind == "setting":
@@ -317,8 +292,6 @@ class Hud:
         hit = self._hit((x, y))
         if hit:
             self.row = hit[0]
-            if hit[1] == "chip":
-                self.chip = hit[2]
         return True
 
     def on_mouse(self, button, action):
@@ -331,10 +304,7 @@ class Hud:
             return True
         self.row = hit[0]
         row = self.rows[self.row]
-        if hit[1] == "chip":
-            self.chip = hit[2]
-            self._activate(row)
-        elif hit[1] in ("dec", "inc"):
+        if hit[1] in ("dec", "inc"):
             S.adjust(self.app, row.setting, -1 if hit[1] == "dec" else 1)
         else:
             self._activate(row)
@@ -375,43 +345,23 @@ class Hud:
         d.line([44, 82, w - 44, 82], fill=(70, 84, 104, 255), width=2)
 
         y = 112
-        if self.page in ("global", "about"):
-            d.text((48, y + 14), "ABOUT" if self.page == "about"
-                   else "GLOBAL SETTINGS", font=_font(22), anchor="lm",
-                   fill=MUTED)
-            y += 36
+        heading = {"global": "GLOBAL SETTINGS", "about": "ABOUT"}.get(
+            self.page, ("%s settings" % scene.title).upper() if scene
+            else "SETTINGS")
+        d.text((48, y + 14), heading, font=_font(22), anchor="lm", fill=MUTED)
+        y += 36
 
-        # Scroll when the rows outgrow the panel: keep the chips row pinned
-        # and slide the rest so the selection is always on screen.
-        pinned = [r for r in self.rows if r.kind == "chips"]
-        scrollable = [r for r in self.rows if r.kind != "chips"]
-        first_scroll = len(pinned)
-        room = (h - 74 - 20) - (y + (150 if pinned else 0))
-        per_page = max(1, int(room // 72))
-        sel = max(0, self.row - first_scroll)
-        start = max(0, min(len(scrollable) - per_page,
-                           sel - per_page // 2)) if \
-            len(scrollable) > per_page else 0
-        visible = pinned + scrollable[start:start + per_page]
+        # Scroll when the rows outgrow the panel, so the selection is always
+        # on screen.
+        per_page = max(1, int((h - 74 - 20 - y) // 72))
+        start = max(0, min(len(self.rows) - per_page,
+                           self.row - per_page // 2))
+        visible = self.rows[start:start + per_page]
 
         for row in visible:
             i = self.rows.index(row)
             sel = (i == self.row)
-            if row.kind == "chips":
-                d.text((48, y + 14), row.label.upper(), font=_font(22),
-                       anchor="lm", fill=MUTED)
-                y += 36
-                y = self._draw_chips(d, row, i, sel, y, rects)
-                # the container-settings heading only makes sense on root
-                title = ("%s settings" % scene.title) if scene else "settings"
-                d.text((48, y + 18), title.upper(), font=_font(22),
-                       anchor="lm", fill=MUTED)
-                y += 44
-                if not any(r.kind == "setting" for r in self.rows):
-                    d.text((72, y + 20), "this container has no settings",
-                           font=_font(26), anchor="lm", fill=MUTED)
-                    y += 56
-            elif row.kind == "setting":
+            if row.kind == "setting":
                 y = self._draw_setting(d, row, i, sel, y, rects)
             else:
                 y = self._draw_link(d, row, i, sel, y, rects)
@@ -420,7 +370,7 @@ class Hud:
         if start > 0:
             d.text((w // 2, y - 34), "^ more", font=_font(20), anchor="mm",
                    fill=MUTED)
-        if start + per_page < len(scrollable):
+        if start + per_page < len(self.rows):
             d.text((w // 2, h - 92), "v more", font=_font(20), anchor="mm",
                    fill=MUTED)
 
@@ -442,30 +392,6 @@ class Hud:
                                 radius=2, fill=EDGE)
         return np.asarray(img, dtype=np.uint8), rects
 
-    def _draw_chips(self, d, row, index, sel, y, rects):
-        w = HUD_PX[0]
-        n = max(1, len(row.entries))
-        pad, left = 14, 48
-        cw = (w - 2 * left - pad * (n - 1)) / n
-        ch = 78
-        for j, entry in enumerate(row.entries):
-            x = left + j * (cw + pad)
-            on = sel and j == self.chip
-            accent = entry.accent if entry.available else (110, 118, 132)
-            d.rounded_rectangle([x, y, x + cw, y + ch], radius=14,
-                                fill=SEL_BG if on else (16, 20, 28, 220),
-                                outline=accent + ((255,) if on else (120,)),
-                                width=3 if on else 2)
-            d.text((x + cw / 2, y + ch * 0.40), entry.title, font=_font(30),
-                   anchor="mm",
-                   fill=TEXT if entry.available else (150, 157, 170, 255))
-            d.text((x + cw / 2, y + ch * 0.74),
-                   "ready" if entry.available else "phase %d" % entry.phase,
-                   font=_font(19), anchor="mm", fill=accent + (255,))
-            rects.append((index, "chip", j, x / w, y / HUD_PX[1],
-                          (x + cw) / w, (y + ch) / HUD_PX[1]))
-        return y + ch + 26
-
     def _draw_setting(self, d, row, index, sel, y, rects):
         w, h = HUD_PX
         s = row.setting
@@ -480,9 +406,9 @@ class Hud:
                fill=label_fill)
         value = S.format_value(self.app, s)
         if s.adjustable:
-            # a FIXED-WIDTH value field with the arrows outside it, so a wide
-            # value ("25.00 deg") cannot paint over them
-            field = 200
+            # the arrows sit outside the value field, which grows for a wide
+            # value ("Wide (77 deg apart)") so it cannot paint over them
+            field = max(200, d.textlength(value, font=_font(27)) + 16)
             vx = right - 70 - field / 2
             for part, cx in (("dec", vx - field / 2 - 30),
                              ("inc", right - 30)):

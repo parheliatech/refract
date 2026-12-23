@@ -1,9 +1,8 @@
 """Settings schema: one description of a control, rendered anywhere.
 
 A scene returns a list of Setting from `settings_schema()` and gets a HUD
-panel for free -- no per-scene UI code. That is the machinery that keeps the
-root screen shallow: adding a knob to a sub-experience must be easier than
-sneaking one onto the home screen (DEVELOPMENT_PLAN.md invariant 3).
+panel for free -- no per-scene UI code. Settings belong in the
+HUD and nowhere else.
 
 Values live in the single config store, in the section the Setting names.
 Changes apply LIVE -- `on_change` fires immediately and there is no OK

@@ -3,7 +3,7 @@ Type=Application
 Version=1.0
 Name=Refract
 GenericName=XR Shell
-Comment=Virtual monitors and immersive video on VITURE Pro XR glasses
+Comment=Virtual monitors on VITURE Pro XR glasses
 Exec=refract
 TryExec=refract
 Icon=refract
@@ -12,11 +12,7 @@ StartupNotify=true
 Categories=Utility;
 StartupWMClass=refract
 Keywords=XR;VR;AR;glasses;VITURE;monitor;desktop;
-Actions=Desk;Handoff;
-
-[Desktop Action Desk]
-Name=Open Refract Desk
-Exec=refract --scene desk
+Actions=Handoff;
 
 [Desktop Action Handoff]
 Name=Display Handoff (park / resume)

@@ -16,8 +16,6 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from refract.core import settings as S                       # noqa: E402
 from refract.core.render import App                          # noqa: E402
-from refract.shell.coming import ComingSoonScene             # noqa: E402
-from refract.shell.home import HomeScene                      # noqa: E402
 from refract.shell.hud import HUD_RECT, parse_combo           # noqa: E402
 from refract.shell.testcard import TestCardScene              # noqa: E402
 
@@ -82,61 +80,33 @@ def main():
           not hud.matches(g.KEY_R, 0))
     check("parse_combo rejects nonsense", parse_combo(g, "ctrl+") is None)
 
-    # -- over the home scene ---------------------------------------------
-    home = HomeScene()
-    app.push(home)
-    frame(app)
-    check("hud starts closed", hud.open is False)
-
-    app._on_key(app.win, ctrl_super_r[1], 0, g.PRESS, ctrl_super_r[0])
-    frame(app, out("01-hud-over-home.png"))
-    check("combo opens the hud", hud.open is True)
-    check("hud opens on the root page", hud.page == "root")
-    check("root page offers quick-switch and global settings",
-          hud.rows[0].kind == "chips"
-          and any(r.target == "global" for r in hud.rows),
-          " | ".join(row_labels(hud)))
-
-    focus_before = home.focus
-    app._on_key(app.win, g.KEY_LEFT, 0, g.PRESS, 0)
-    app._on_key(app.win, g.KEY_RIGHT, 0, g.PRESS, 0)
-    frame(app)
-    check("hud steals input from the scene beneath",
-          home.focus == focus_before, "home focus stayed %d" % home.focus)
-
-    # the scene behind must keep LIVING, not pause -- run() calls
-    # scene.update unconditionally and only input is gated
-    t0 = home.probe.t
-    frame(app)
-    check("scene still updates behind the hud", home.probe.t >= t0)
-    check("scene still renders behind the hud", app.scene is home)
-
-    # -- quick-switch -----------------------------------------------------
-    hud.row = 0
-    hud.chip = 0
-    app._on_key(app.win, g.KEY_RIGHT, 0, g.PRESS, 0)     # chip -> 360
-    frame(app, out("02-quickswitch.png"))
-    check("right arrow moves the chip selection", hud.chip == 1)
-    app._on_key(app.win, g.KEY_ENTER, 0, g.PRESS, 0)
-    frame(app, out("03-switched.png"))
-    check("enter on a chip launches it",
-          isinstance(app.scene, ComingSoonScene) and app.scene.name
-          == "three60", app.scene.title)
-    check("quick-switch closes the hud", hud.open is False)
-    check("quick-switch keeps home underneath", len(app.scenes) == 2
-          and app.scenes[0] is home)
-
-    app._on_key(app.win, g.KEY_ESCAPE, 0, g.PRESS, 0)
-    frame(app)
-    check("esc from a quick-switched scene returns home", app.scene is home)
-
-    # -- container settings, over a scene that has some -------------------
-    app.switch(TestCardScene())
+    # -- opening it -------------------------------------------------------
+    app.push(TestCardScene())
     card = app.scene
     frame(app)
+    check("hud starts closed", hud.open is False)
+    app._on_key(app.win, ctrl_super_r[1], 0, g.PRESS, ctrl_super_r[0])
+    frame(app)
+    check("combo opens the hud", hud.open is True and hud.page == "root")
+    app._on_key(app.win, g.KEY_ESCAPE, 0, g.PRESS, 0)
+    check("esc closes it", hud.open is False)
+    app._on_key(app.win, g.KEY_ESCAPE, 0, g.PRESS, 0)
+    check("esc with it closed opens it, and never quits",
+          hud.open is True and app.quit is False and app.scene is card)
+    app._on_key(app.win, g.KEY_ESCAPE, 0, g.PRESS, 0)
+    app._on_key(app.win, g.KEY_Q, 0, g.PRESS, 0)
+    check("a stray q does nothing", app.quit is False and app.scene is card)
+
+    updates = []
+    real_update = card.update
+    card.update = lambda *a: (updates.append(1), real_update(*a))
     app._on_key(app.win, ctrl_alt_r[1], 0, g.PRESS, ctrl_alt_r[0])
     frame(app, out("04-hud-over-testcard.png"))
     check("fallback combo also opens the hud", hud.open is True)
+    check("scene still updates behind the hud", updates == [1])
+    check("the menu offers settings, global settings and quit",
+          [r.kind for r in hud.rows][-2:] == ["link", "quit"]
+          and hud.rows[0].kind == "setting", " | ".join(row_labels(hud)))
     labels = row_labels(hud)
     check("container settings appear on the ROOT page (<=2 steps)",
           "Card distance" in labels and "Side panel" in labels,
@@ -284,7 +254,8 @@ def main():
     # a relaunch takes; a second App cannot be built in one process because
     # only one GL context can be current)
     stored = app.config["testcard"]["distance"]
-    app.switch(TestCardScene())
+    app.scenes.pop().exit(app)
+    app.push(TestCardScene())
     frame(app)
     check("a fresh scene applies the stored setting on entry",
           abs(app.scene.distance - stored) < 1e-6,

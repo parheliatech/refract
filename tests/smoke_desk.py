@@ -393,7 +393,7 @@ def main():
     frame(app, out("02-desk-reset.png"))
 
     # -- teardown ---------------------------------------------------------
-    app.pop()
+    app.scenes.pop().exit(app)
     time.sleep(1.0)
     check("exiting desk removes the virtual monitors", virtual_count() == 0,
           "%d left" % virtual_count())

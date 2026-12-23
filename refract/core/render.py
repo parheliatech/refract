@@ -243,7 +243,6 @@ def text_panel(lines, w=1024, h=96, font_size=28, bg=(0, 0, 0, 140)):
 PARHELIA_GROUND = (17, 17, 17)
 PARHELIA_BASE = (54, 69, 79)
 PARHELIA_TEAL = (10, 121, 133)
-PARHELIA_AMBER = (255, 172, 17)
 PARHELIA_MAGENTA = (219, 22, 117)
 PARHELIA_RADAR = (57, 255, 20)
 
@@ -262,7 +261,7 @@ def panel_image(title, lines=(), w=640, h=360, focused=False,
 
     THE single source of panel/tile chrome -- style here, never per-scene, so
     the Parhelia + refraction treatment stays consistent across the shell,
-    the HUD and every sub-experience.
+    the HUD and every scene.
     """
     from PIL import Image, ImageDraw
     a = tuple(int(c) for c in accent)
@@ -284,7 +283,7 @@ def panel_image(title, lines=(), w=640, h=360, focused=False,
            fill=(235, 248, 255, 190 if focused else 110), width=2)
     d.text((w // 2, h * 0.34), title, font=_font(int(h * 0.135)), anchor="mm",
            fill=(255, 255, 255, 255) if available else (185, 192, 205, 255))
-    # accent chip: the per-sub-experience identity at a glance
+    # accent chip: the per-scene identity at a glance
     cw, ch = int(w * 0.20), max(3, int(h * 0.020))
     cx, cy = w // 2, int(h * 0.50)
     d.rounded_rectangle([cx - cw // 2, cy, cx + cw // 2, cy + ch],
@@ -294,38 +293,6 @@ def panel_image(title, lines=(), w=640, h=360, focused=False,
                font=_font(int(h * 0.072)), anchor="mm",
                fill=(205, 214, 228, 255) if available
                else (140, 147, 160, 255))
-    return np.asarray(img, dtype=np.uint8)
-
-
-def wordmark_image(w=768, h=176, text="REFRACT", sub=None):
-    """The Refract wordmark, with a chromatic-aberration split -- light bent
-    through the lens, which is the whole naming conceit. Shared with the
-    HUD."""
-    from PIL import Image, ImageDraw
-    img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    d = ImageDraw.Draw(img)
-    f = _font(int(h * 0.46))
-    cx, cy = w // 2, int(h * 0.42)
-    off = max(2, int(h * 0.022))
-    # split the fringes the way a prism would, then lay white over the top
-    d.text((cx - off, cy), text, font=f, anchor="mm", fill=(0, 200, 255, 150))
-    d.text((cx + off, cy), text, font=f, anchor="mm", fill=(255, 40, 160, 150))
-    d.text((cx, cy), text, font=f, anchor="mm", fill=(255, 255, 255, 255))
-    if sub:
-        d.text((cx, int(h * 0.80)), sub, font=_font(int(h * 0.15)),
-               anchor="mm", fill=(150, 162, 180, 255))
-    return np.asarray(img, dtype=np.uint8)
-
-
-def dot_image(size=48, rgb=(255, 255, 255)):
-    """Pointer dot: bright core, dark ring so it stays visible on any
-    background (a plain white dot vanishes over a white window)."""
-    from PIL import Image, ImageDraw
-    img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-    d = ImageDraw.Draw(img)
-    m = size * 0.16
-    d.ellipse([m, m, size - m, size - m], fill=rgb + (245,),
-              outline=(0, 0, 0, 200), width=max(2, size // 16))
     return np.asarray(img, dtype=np.uint8)
 
 
@@ -478,8 +445,7 @@ class Overlay:
 
 
 class Scene:
-    """A sub-experience. In-process by design (A1); misbehaving scenes can
-    take the shell down -- accepted until proven to matter."""
+    """What is drawn in the room: Desk, or the test card."""
 
     name = "scene"
     title = "Scene"
@@ -499,7 +465,7 @@ class Scene:
 
     def on_key(self, app, key, scancode, action, mods):
         """Return True if consumed; unconsumed keys fall through to the app
-        (Esc pops the scene / quits)."""
+        (Esc opens the menu)."""
         return False
 
     def on_command(self, app, cmd):
@@ -526,6 +492,20 @@ class Scene:
     def settings_schema(self):
         """[Setting, ...] rendered into this scene's HUD panel."""
         return []
+
+
+class FailedScene(Scene):
+    """Stands in for a scene that would not start, and says why."""
+
+    name = "failed"
+
+    def __init__(self, title, why):
+        self.title = title
+        self.lines = ["%s failed to start" % title, why[:70],
+                      "Esc  menu, to quit"]
+
+    def update(self, app, dt):
+        app.status.set_lines(self.lines)
 
 
 class App:
@@ -821,63 +801,28 @@ class App:
         self.scenes.append(scene)
         scene.enter(self)
 
-    def pop(self):
-        if self.scenes:
-            self.scenes.pop().exit(self)
-        if not self.scenes:
-            self.quit = True
+    def launch(self, scene):
+        """Start a scene, surviving a broken one. True if it is running.
 
-    def switch(self, scene, keep_root=True):
-        """Replace the running sub-experience, keeping the root (home) scene
-        underneath -- quick-switching from Desk to 360 must still leave Esc
-        meaning "back to home", not "quit"."""
-        floor = 1 if (keep_root and self.scenes) else 0
-        while len(self.scenes) > floor:
-            self.scenes.pop().exit(self)
-        self.push(scene)
-
-    def launch(self, entry, replace=False):
-        """Start a sub-experience from its registry entry, surviving a
-        broken one. True if it is now running.
-
-        Scenes run in-process and plugins are arbitrary code, so a factory
-        or enter() that raises must not take the shell down: the
-        half-started scene is removed again (its exit() gets a chance to
-        release whatever enter() took), the failure is shown in the glasses,
-        and the traceback goes to the log.
-
-        replace=True swaps out the running sub-experience (the HUD's quick
-        switch); False stacks it on top (the launcher).
+        An enter() that raises must not leave the wearer in front of a window
+        that vanished: the half-started scene is taken out again (its exit()
+        gets a chance to release whatever enter() took), the glasses say what
+        went wrong, and the traceback goes to the log.
         """
-        import traceback
         try:
-            scene = entry.make_scene()
+            self.push(scene)
+            return True
         except Exception as e:                            # noqa: BLE001
-            return self._launch_failed(entry, e, traceback.format_exc())
-        if replace:
-            floor = 1 if self.scenes else 0
-            while len(self.scenes) > floor:
-                self.scenes.pop().exit(self)
-        self.scenes.append(scene)
+            import traceback
+            why = "%s: %s" % (type(e).__name__, e)
+            print("  launch: %s failed to start -- %s\n%s"
+                  % (scene.name, why, traceback.format_exc()), flush=True)
+        self.scenes.remove(scene)
         try:
-            scene.enter(self)
-        except Exception as e:                            # noqa: BLE001
-            self.scenes.remove(scene)
-            try:
-                scene.exit(self)
-            except Exception:                             # noqa: BLE001
-                pass
-            return self._launch_failed(entry, e, traceback.format_exc())
-        return True
-
-    def _launch_failed(self, entry, err, tb):
-        print("  launch: %s failed to start -- %s: %s\n%s"
-              % (entry.name, type(err).__name__, err, tb), flush=True)
-        self.status.set_lines(["%s failed to start" % entry.title,
-                               ("%s: %s" % (type(err).__name__, err))[:70]],
-                              ttl=6.0)
-        if not self.scenes:
-            self.quit = True
+            scene.exit(self)
+        except Exception:                                 # noqa: BLE001
+            pass
+        self.push(FailedScene(scene.title, why))
         return False
 
     def save_config(self):
@@ -1041,9 +986,6 @@ class App:
             self.hud.toggle()
         elif cmd == "quit":
             self.quit = True
-        elif cmd == "home":
-            while len(self.scenes) > 1:      # back to the root (home) scene
-                self.scenes.pop().exit(self)
         elif cmd in ("park", "resume", "handoff"):
             from refract.core import handoff
             {"park": handoff.park, "resume": handoff.resume,
@@ -1100,7 +1042,7 @@ class App:
         k = self.keys
         if action not in (k.PRESS, k.REPEAT):
             return
-        # the HUD combo is checked BEFORE the scene, so a sub-experience can
+        # the HUD combo is checked BEFORE the scene, so a scene can
         # never bind over the one key that gets you out of it
         if self.hud.matches(key, mods):
             self.hud.toggle()
@@ -1110,8 +1052,10 @@ class App:
             return
         if self.scene and self.scene.on_key(self, key, sc, action, mods):
             return
-        if key in (k.KEY_ESCAPE, k.KEY_Q):
-            self.pop()
+        if key == k.KEY_ESCAPE:
+            # not "quit": one stray key would end the whole session. The
+            # menu has Quit, and asks twice.
+            self.hud.show()
         elif key == k.KEY_R:
             self.recenter()
 

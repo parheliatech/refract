@@ -1,7 +1,7 @@
 """Refract -- shell application for the VITURE Pro XR glasses on Linux.
 
 One persistent GL process owns the glasses (IMU, hardware control, SBS mode)
-and hosts sub-experiences as in-process scenes: Desk, 360, Play, TAK.
+and runs Desk: three virtual monitors, with a menu (the HUD) over them.
 See DEVELOPMENT_PLAN.md for the architecture decisions and phase plan.
 """
 

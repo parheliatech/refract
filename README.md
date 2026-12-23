@@ -6,12 +6,11 @@
 
 <p align="center">
   <img src="assets/hud.png" width="720"
-       alt="The Refract HUD open over the home screen: a menu for switching between sub-experiences, live settings, and quitting.">
+       alt="The Refract menu open over Desk: live settings, global settings, and quitting.">
 </p>
 
-Put the glasses on and Refract gives you a floating home screen you can look
-around and point at with your head. **Refract Desk** gives you three virtual
-monitors (the middle one mirrors your laptop screen), and **Display Handoff**
+Put the glasses on and Refract gives you **Desk**: three virtual monitors
+around you, the middle one mirroring your laptop screen. **Display Handoff**
 hands your desktop straight back to the laptop when someone walks up.
 
 This is the user's manual. Contents:
@@ -23,8 +22,7 @@ This is the user's manual. Contents:
 [Global settings](#global-settings) ·
 [Commands](#commands) ·
 [Installing](#installing) ·
-[Troubleshooting](#troubleshooting) ·
-[Plugins](#adding-an-experience-plugins)
+[Troubleshooting](#troubleshooting)
 
 ---
 
@@ -36,9 +34,8 @@ This is the user's manual. Contents:
 4. Refract switches the glasses to side-by-side 3D and asks you to **look
    straight ahead** while it counts down (about 4 seconds). That direction
    becomes "forward" for the session.
-5. You are on the home screen. **Tap three times on the right temple** of the
+5. Your three screens appear. **Tap three times on the right temple** of the
    glasses to open the menu ([how](#controlling-refract-temple-taps)).
-6. Choose **Desk** to get your three screens.
 
 When you quit, Refract puts your monitor layout back and returns the glasses
 to normal 2D, so you are never left in a half-changed state.
@@ -97,11 +94,7 @@ The HUD is a menu that floats in front of you over whatever is running. It
 has two pages.
 
 **Main page**
-- **Switch to**: the experiences. *Desk* is the working one. *360* is a
-  placeholder tile for now; *Play* and *TAK* are planned and greyed out
-  ("phase 7 / phase 8").
-- The **settings of the experience you are in** (for Desk, see
-  [below](#desk-settings)).
+- **Desk's settings** ([list](#desk-settings)).
 - **Global Settings**: things that apply everywhere
   ([list](#global-settings)). Inside it: **About**, **Back**.
 - **Quit Refract**: asks you to choose it a second time, so it cannot be hit
@@ -109,15 +102,11 @@ has two pages.
 
 **Choosing things.** Use whichever suits the moment:
 - **Look and hold.** Look at a row; a bar fills under it over about a second,
-  then it fires. Looking down moves down the list; for the *Switch to* chips,
-  look left and right.
+  then it fires. Looking down moves down the list.
 - **Mouse.** Point and click; click outside the menu to dismiss it.
 - **Keyboard** (when Refract has focus): `↑`/`↓` select, `←`/`→` change a
   value, `Enter` or `Space` activates, `Esc` goes back one level and then
   closes the menu.
-
-**The home screen.** `←`/`→` move between tiles and `Enter` launches one.
-`Esc` on the home screen quits Refract.
 
 ---
 
@@ -189,7 +178,7 @@ All in the HUD, live; each takes effect immediately.
 | `c` | Flat / curved |
 | `f` | Follow my head on / off |
 | `r` | Recenter |
-| `Esc` | Back to the home screen |
+| `Esc` | Open the menu (Quit is in it) |
 
 ---
 
@@ -247,7 +236,6 @@ Everything works from a terminal, whatever has keyboard focus.
 
 | Option | Does |
 |---|---|
-| `--scene desk` | Start straight in Desk instead of the home screen |
 | `--windowed` | A normal window on the laptop instead of fullscreen on the glasses (for trying things without the glasses) |
 | `--no-sbs` | Do not switch the glasses to side-by-side |
 | `--no-imu` | Run without head tracking |
@@ -258,8 +246,8 @@ Everything works from a terminal, whatever has keyboard focus.
 
 **`refract-ctl <command>`** (a bare `python -m refract.ctl` in a checkout)
 
-`handoff` · `park` · `resume` · `recenter` · `hud` · `home` · `quit`, and for
-Desk: `left` · `centre` · `right` · `nearer` · `farther` · `smaller` ·
+`handoff` · `park` · `resume` · `recenter` · `hud` · `quit` ·
+`left` · `centre` · `right` · `nearer` · `farther` · `smaller` ·
 `bigger` · `curve` · `follow` · `fill` · `save`. It exits non-zero and says so
 if Refract is not running or does not know the command.
 
@@ -332,8 +320,7 @@ installs the permission rule (the only part that needs `sudo`):
 
 ## Where your settings are
 
-Everything is in one file, `~/.config/refract/config.json`, grouped by
-experience, saved automatically a second after you stop changing things.
+Everything is in one file, `~/.config/refract/config.json`, saved automatically a second after you stop changing things.
 To start over, delete it (or use Desk's *Reset layout*). Nothing Refract does
 to your displays survives a logout.
 
@@ -357,28 +344,6 @@ to your displays survives a logout.
 
 ---
 
-## Adding an experience (plugins)
-
-A sub-experience can be dropped in without touching the shell. Copy the
-template, rename it, relaunch:
-
-```
-cp -r examples/plugin-template ~/refract-plugins/hello
-REFRACT_PLUGIN_PATH=~/refract-plugins refract
-```
-
-The folder needs two things: an `experience.toml` manifest (title, subtitle,
-accent, and `scene = "module:Class"`) and the scene module it points at, a
-subclass of `refract.core.render.Scene`. The scene module is imported only
-when the tile is launched. Deleting the folder removes the tile; there is
-nothing else to unregister. See
-[`examples/plugin-template/README.md`](examples/plugin-template/README.md)
-for the full manifest reference and the rules that still apply (the home
-screen stays a plain launcher; settings go through the HUD; scenes run
-in-process).
-
----
-
 ## About this project
 
 > ### ⚠️ An experiment, not a product
@@ -395,10 +360,6 @@ in-process).
 > It creates and destroys virtual monitors, rearranges your desktop layout and
 > switches the glasses between 2D and side-by-side, so treat it as a
 > workbench, not an appliance.
-
-More experiences are sketched out and not built yet: 360° video (its tile is
-a placeholder), casual games, a 3D tactical map, and a live air-traffic
-picture over 3D terrain. The architecture is ready for them.
 
 Refract talks to the glasses through VITURE's own SDK directly, rather than
 through Breezy Desktop's driver, so the two cannot run at the same time.
@@ -420,9 +381,8 @@ accounting of everything it uses is in
 ```
 refract/            the application (python -m refract)
   core/             head tracking, stereo renderer, capture, settings, handoff
-  shell/            home launcher, HUD, plugin discovery
+  shell/            the HUD menu and global settings
   desk/             Refract Desk
-examples/plugin-template/   drop-in sub-experience template (manifest + scene)
 packaging/          the .deb build (build-deb.sh) and the SDK version pin
 tools/              standalone hardware CLIs, IMU and tap probes, tap replay,
                     MCU logger, blit benchmark, icon renderer,
@@ -431,7 +391,7 @@ udev/               the permission rule that helper installs
 csrc/               the C capture fast path (built by install.sh / build-deb.sh)
 tests/run.py        the test entry point
 docs/               hardware notes and third-party notices
-i3d/                2D->3D conversion + VR/360 playback (feeds a future Refract 360)
+i3d/                2D->3D conversion + VR/360 playback (separate research)
 sdk/                VITURE's hardware library (the public SDK is downloaded)
 assets/             icon sources
 install.sh          user-level installer

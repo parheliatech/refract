@@ -1,7 +1,7 @@
 """Single config store: ~/.config/refract/config.json.
 
-One file, one schema. Top-level sections: "global" plus one section per
-sub-experience ("desk", "three60", "play", "tak"). On first run, an existing
+One file, one schema. Top-level sections: "global" and "desk"; any other
+section found in the file is kept as it is. On first run, an existing
 ~/.config/xrdesk.json is imported into the "desk" section (one-way; the old
 file is left in place untouched).
 """
@@ -29,7 +29,7 @@ CONFIG_DIR = os.path.expanduser("~/.config/refract")
 CONFIG_PATH = os.path.join(CONFIG_DIR, "config.json")
 XRDESK_LEGACY_PATH = os.path.expanduser("~/.config/xrdesk.json")
 
-SECTIONS = ("global", "desk", "three60", "play", "tak")
+SECTIONS = ("global", "desk")
 
 
 def _empty():
