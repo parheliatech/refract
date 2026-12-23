@@ -283,7 +283,7 @@ if Refract is not running or does not know the command.
 ### From the .deb (recommended)
 
 ```bash
-sudo apt install ./refract_0.1.4_amd64.deb
+sudo apt install ./refract_0.1.5_amd64.deb
 ```
 
 Download the `.deb` from the

@@ -16,6 +16,14 @@
 > planned but not started — see the roadmap near the end of this document.
 
 > **Where things stand (2026-10-05, night) -- read this first when resuming.**
+> **0.1.5 is released** (2026-12-22, tag `v0.1.5`): Desk "Smooth lines"
+> (4 samples per pixel, on by default), "Blank laptop screen" through logind
+> (GNOME 49 removed the old interface), and the udev rule renamed to
+> `70-refract.rules` so its uaccess tag takes effect. **KDE:** PR #1 is
+> ported to the current code on branch `kde-port`, waiting for its author to
+> test on Plasma; it conflicts with master in `backlight.py` (logind may make
+> its KDE brightness code unnecessary) and `selftest.py`.
+>
 > **0.1.4 is released:** tag `v0.1.4` on `5d7dfad`, `master` and the tag are
 > pushed (the owner pushes; the agent's pushes are blocked). A `.deb` builds
 > with `packaging/build-deb.sh` from a clean tree (`dist/`, git-ignored; not
