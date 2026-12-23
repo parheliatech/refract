@@ -1,0 +1,54 @@
+#!/bin/sh
+# Refract's AppImage entry point.
+#   Refract.AppImage [options]        start Refract
+#   Refract.AppImage ctl <command>    refract-ctl
+#   Refract.AppImage setup-usb        allow access to the glasses (asks for sudo)
+APPDIR=${APPDIR:-$(dirname "$(readlink -f "$0")")}
+R=$APPDIR/usr/lib/refract
+
+case "$1" in
+  setup-usb)
+    # sudo cannot read inside the AppImage's mount, so hand it the text
+    dest=/etc/udev/rules.d/70-refract.rules
+    echo "Installing $dest (needs sudo)"
+    sudo tee "$dest" < "$APPDIR/usr/lib/udev/rules.d/70-refract.rules" >/dev/null &&
+      sudo udevadm control --reload-rules &&
+      sudo udevadm trigger --subsystem-match=usb --attr-match=idVendor=35ca || exit 1
+    echo "Done. If the glasses still do not respond, unplug them and plug them back in."
+    exit 0 ;;
+esac
+
+# Everything set here is for Refract alone; sitecustomize.py takes it out
+# again for the system programs Refract starts (zenity, kscreen-doctor...).
+set_var() {
+  eval "[ -n \"\${$1+x}\" ] && export REFRACT_ORIG_$1=\"\$$1\""
+  export "$1=$2"
+  REFRACT_OWN_VARS="$REFRACT_OWN_VARS $1"
+}
+L=$APPDIR/usr/lib
+REFRACT_OWN_VARS=
+set_var PYTHONPATH "$R:$L/refract-boot"
+set_var PYTHONNOUSERSITE 1
+set_var PYTHONDONTWRITEBYTECODE 1
+set_var GI_TYPELIB_PATH "$L/girepository-1.0"
+set_var GST_PLUGIN_SYSTEM_PATH_1_0 "$L/gstreamer-1.0"
+set_var GST_PLUGIN_PATH_1_0 ""
+set_var GST_REGISTRY_1_0 "${XDG_CACHE_HOME:-$HOME/.cache}/refract/gst-registry-appimage.bin"
+set_var GST_REGISTRY_FORK no
+set_var SPA_PLUGIN_DIR "$L/spa-0.2"
+set_var PIPEWIRE_MODULE_DIR "$L/pipewire-0.3"
+set_var PIPEWIRE_CONFIG_DIR "$APPDIR/usr/share/pipewire"
+set_var GSETTINGS_SCHEMA_DIR "$APPDIR/usr/share/glib-2.0/schemas"
+set_var XDG_DATA_DIRS "${XDG_DATA_DIRS:-/usr/local/share:/usr/share}:$APPDIR/usr/share"
+set_var REFRACT_FONT "$APPDIR/usr/share/fonts/DejaVuSans-Bold.ttf"
+# the system's keyboard layouts and font settings, or ours if it has none
+own_or() { [ -e "$1" ] && echo "$1" || echo "$2"; }
+set_var XKB_CONFIG_ROOT "$(own_or /usr/share/X11/xkb "$APPDIR/usr/share/xkeyboard-config-2")"
+set_var FONTCONFIG_FILE "$(own_or /etc/fonts/fonts.conf "$APPDIR/usr/etc/fonts/fonts.conf")"
+export REFRACT_OWN_VARS
+
+if [ "$1" = ctl ]; then
+  shift
+  exec "$APPDIR/usr/bin/python3" -m refract.ctl "$@"
+fi
+exec "$APPDIR/usr/bin/python3" -m refract "$@"

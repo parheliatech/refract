@@ -1217,6 +1217,30 @@ def test_hud_gaze():
           fired == ["a", "first"], str(fired))
 
 
+def test_appimage_env():
+    """System programs started from the AppImage get the user's own
+    environment, not the one pointing at our bundled libraries."""
+    print("appimage environment")
+    import importlib.util
+    import subprocess
+    path = os.path.join(os.path.dirname(os.path.dirname(
+        os.path.abspath(__file__))), "packaging", "appimage",
+        "sitecustomize.py")
+    real = subprocess.Popen
+    try:
+        spec = importlib.util.spec_from_file_location("_site", path)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+    finally:
+        subprocess.Popen = real
+    got = mod.user_env({
+        "HOME": "/h", "PYTHONPATH": "/app", "XDG_DATA_DIRS": "/usr:/app",
+        "REFRACT_ORIG_XDG_DATA_DIRS": "/usr",
+        "REFRACT_OWN_VARS": " PYTHONPATH XDG_DATA_DIRS"})
+    check("ours are removed and the user's put back",
+          got == {"HOME": "/h", "XDG_DATA_DIRS": "/usr"}, str(got))
+
+
 def test_udev_rule():
     """The rule's file name decides whether it works: systemd acts on the
     uaccess tag in 73-seat-late.rules, so ours has to sort before that."""
@@ -1913,6 +1937,7 @@ def main():
     test_find_glasses()
     test_focus_session()
     test_hud_gaze()
+    test_appimage_env()
     test_udev_rule()
     test_kde_display()
     test_portal_capture()

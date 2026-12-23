@@ -22,7 +22,7 @@ def card_image(w=1024, h=576):
         big = ImageFont.truetype(FONT_PATH, 96)
         small = ImageFont.truetype(FONT_PATH, 32)
     except OSError:
-        big = small = ImageFont.load_default()
+        big = small = ImageFont.load_default(32)
     # border + centre cross: clipping or warping shows up immediately
     d.rectangle([4, 4, w - 5, h - 5], outline=(90, 110, 140, 255), width=3)
     d.line([w // 2, 0, w // 2, h], fill=(60, 70, 90, 255), width=1)
@@ -103,7 +103,7 @@ class TestCardScene(Scene):
                                  distance=1.3, yaw=0.85, curve=0.0,
                                  alpha=True)
         self.panel.write(panel_image("Refract", ("scene stack live",
-                                                 "Esc exits"), focused=True))
+                                                 "Esc opens the menu"), focused=True))
         # a restored config must TAKE EFFECT, not merely be displayed
         S.apply_all(app, self.settings_schema())
 
@@ -113,7 +113,7 @@ class TestCardScene(Scene):
             2.0 * math.pi * self.SWAY_HZ * self.t)
         app.status.set_lines(
             ["test card  fov %.0f  ipd %.3f" % (app.fov, app.ipd),
-             "R recenter   Esc quit"])
+             "R recenter   Esc menu"])
 
     def render_eye(self, app, eye):
         # pivot about the card's own centre: rotating about the world origin

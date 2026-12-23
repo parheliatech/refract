@@ -75,7 +75,12 @@ uniform sampler2D sHud;
 void main() { fragColor = texture(sHud, vUV); }
 """
 
-FONT_PATH = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+FONT_PATH = next((p for p in (
+    os.environ.get("REFRACT_FONT", ""),                       # the AppImage's
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",   # Debian, Ubuntu
+    "/usr/share/fonts/TTF/DejaVuSans-Bold.ttf",               # Arch
+    "/usr/share/fonts/dejavu-sans-fonts/DejaVuSans-Bold.ttf", # Fedora
+) if os.path.exists(p)), "DejaVuSans-Bold.ttf")
 
 # Must match the .desktop file basename (refract.desktop) for the shell to
 # associate our window with it -- see the app-id hints in App.__init__.
@@ -221,7 +226,7 @@ def _font(size):
     try:
         return ImageFont.truetype(FONT_PATH, size)
     except OSError:
-        return ImageFont.load_default()
+        return ImageFont.load_default(size)
 
 
 def text_panel(lines, w=1024, h=96, font_size=28, bg=(0, 0, 0, 140)):
