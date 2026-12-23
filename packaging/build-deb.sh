@@ -33,7 +33,7 @@ VERSION=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' refract/__init__.py)
 [ -n "$VERSION" ] || die "cannot read the version from refract/__init__.py"
 ARCH=amd64          # the VITURE SDK binary is x86_64
 PKG="refract_${VERSION}_${ARCH}"
-DIST="$REPO/dist"
+DIST="${DIST:-$REPO/dist}"
 STAGE="$DIST/stage/$PKG"
 CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/refract-build"
 

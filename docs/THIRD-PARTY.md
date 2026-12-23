@@ -26,7 +26,12 @@ needs. OpenCV 4.2 is under the BSD 3-Clause licence (<https://opencv.org/license
 which requires its copyright notice and licence text to accompany
 redistributed binaries. **That text is not yet included here.**
 
-## System and Python dependencies (not bundled)
+## System and Python dependencies (not bundled in the `.deb`)
+
+The **AppImage** does carry them, as unmodified conda-forge builds plus
+PipeWire's GStreamer plugin compiled from PipeWire's source. Exact versions
+and hashes: `packaging/appimage/*.lock`. Their licence texts are in the
+AppImage under `usr/share/licenses/`.
 
 | Component | Licence |
 |---|---|

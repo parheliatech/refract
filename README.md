@@ -297,6 +297,25 @@ The package carries VITURE's closed-source runtime library, unmodified, under
 the [VITURE SDK License Agreement](https://www.viture.com/viture-sdk-license-agreement).
 See `docs/THIRD-PARTY.md` (installed under `/usr/share/doc/refract`).
 
+### As an AppImage (experimental)
+
+One file that needs no installation, for distributions the `.deb` does not
+cover. It has only been tried on Ubuntu 26.04, plus a start-up test on Ubuntu
+22.04, Fedora 43 and Arch; not on SteamOS, and not yet with the glasses.
+There is no download yet: build it with `packaging/build-appimage.sh`.
+
+```bash
+chmod +x Refract-*.AppImage
+./Refract-*.AppImage setup-usb     # once: USB access to the glasses, asks for sudo
+./Refract-*.AppImage
+./Refract-*.AppImage ctl handoff   # what refract-ctl is elsewhere
+```
+
+It carries its own GTK, GStreamer and Python, and uses the system's graphics
+driver. It needs the same desktops as the `.deb` (GNOME, or experimental KDE
+Plasma 6) and glibc 2.34 or newer. If it complains about FUSE, run it with
+`--appimage-extract-and-run`.
+
 ### From a checkout
 
 ```bash
@@ -383,7 +402,7 @@ refract/            the application (python -m refract)
   core/             head tracking, stereo renderer, capture, settings, handoff
   shell/            the HUD menu and global settings
   desk/             Refract Desk
-packaging/          the .deb build (build-deb.sh) and the SDK version pin
+packaging/          the .deb and AppImage builds, and the SDK version pin
 tools/              standalone hardware CLIs, IMU and tap probes, tap replay,
                     MCU logger, blit benchmark, icon renderer,
                     install-udev-rule.sh (the optional sudo permission helper)
