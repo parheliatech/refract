@@ -1,3 +1,12 @@
+refract (0.1.7) unstable; urgency=medium
+
+  * Menu: the arrow keys no longer fight head pointing when the keyboard
+    arrives after the menu has opened.
+  * Menu: a pointer resting on it no longer takes the selection from the
+    arrow keys.
+
+ -- Parhelia Technology <60525114+parheliatech@users.noreply.github.com>  Wed, 23 Dec 2026 01:38:46 -0700
+
 refract (0.1.6) unstable; urgency=medium
 
   * Refract starts straight in Desk. The home screen, the 360, Play and TAK

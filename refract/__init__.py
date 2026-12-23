@@ -5,4 +5,4 @@ and runs Desk: three virtual monitors, with a menu (the HUD) over them.
 See DEVELOPMENT_PLAN.md for the architecture decisions and phase plan.
 """
 
-__version__ = "0.1.6"
+__version__ = "0.1.7"
