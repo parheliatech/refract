@@ -18,6 +18,12 @@
 > Mentions of them further down are history. Do not re-add a launcher.
 
 > **Where things stand (2026-10-05, night) -- read this first when resuming.**
+> **0.1.7 is released** (2026-12-23, tag `v0.1.7`): the menu's arrow keys.
+> Head pointing sets the row every frame, so when the keyboard arrived after
+> the menu had opened, it undid each arrow press; it now ends when a key or
+> the window focus arrives. A parked pointer must move about a third of a
+> row before it takes the selection. Arrow keys confirmed by the owner.
+>
 > **0.1.6 is released** (2026-12-22, tag `v0.1.6`): Desk only (see above),
 > and two HUD fixes. The click-to-focus session dies on every monitor or
 > layout change, so it is now replaced after one (`App._input_stale`); and
