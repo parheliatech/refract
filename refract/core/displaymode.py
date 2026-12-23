@@ -34,16 +34,10 @@ _PROXY = None
 def _kde():
     """Should display control go through kscreen-doctor rather than Mutter?
 
-    The same signal the capture backend uses (refract.core.vdisplay), so the
-    two never disagree about which desktop we are on: Mutter's DisplayConfig
-    is present on GNOME and absent everywhere else. REFRACT_DISPLAY_BACKEND
-    overrides both, in lockstep.
+    Asks which compositor is running and nothing else. The
+    REFRACT_DISPLAY_BACKEND override picks a CAPTURE backend only, so the
+    portal path can be tried on GNOME, whose outputs Mutter still controls.
     """
-    override = os.environ.get("REFRACT_DISPLAY_BACKEND", "").strip().lower()
-    if override == "portal":
-        return True
-    if override == "mutter":
-        return False
     return not mutter_available()
 
 
@@ -247,6 +241,17 @@ def wait_for_mode(monitor, mode=SBS_MODE, tries=20, delay=0.5):
         if i < tries - 1:
             time.sleep(delay)
     return False
+
+
+def glasses_mode():
+    """(connector, (w, h)) of the glasses, in one compositor query; either
+    is None when absent. Raises if the compositor could not be asked, which
+    is not the same as the glasses being gone."""
+    if _kde():
+        return _kde_mod().glasses_mode()
+    _, _, monitors, _, _ = get_state()
+    conn = find_glasses(monitors)
+    return conn, (current_mode(monitors, conn) if conn else None)
 
 
 def is_sbs(monitor):

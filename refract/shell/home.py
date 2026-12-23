@@ -136,8 +136,7 @@ class StatusProbe:
         except Exception:
             self.glasses = False
         try:
-            conn = displaymode.glasses_connector()
-            self.sbs = bool(conn and displaymode.is_sbs(conn))
+            self.sbs = displaymode.glasses_mode()[1] == displaymode.SBS_MODE
         except Exception:
             self.sbs = False
         return self.glasses, self.sbs

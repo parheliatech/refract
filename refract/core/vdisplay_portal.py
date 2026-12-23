@@ -35,6 +35,7 @@ The consent dialogs are the one visible difference from GNOME on first run.
 After tokens are minted the sessions come up without interaction.
 """
 
+import json
 import os
 import random
 import string
@@ -85,19 +86,41 @@ def _token():
     return "refract_" + "".join(random.choices(string.ascii_lowercase, k=10))
 
 
+def _tokens_path():
+    return os.path.join(config.CONFIG_DIR, "portal_tokens.json")
+
+
 def _tokens_load():
-    cfg = config.load()
-    return cfg, cfg.setdefault("global", {}).setdefault("portal_tokens", {})
+    """{role: restore token}. Unreadable just means being asked again."""
+    try:
+        with open(_tokens_path()) as f:
+            store = json.load(f)
+        return store if isinstance(store, dict) else {}
+    except (OSError, ValueError):
+        return {}
 
 
-def _token_save(key, value):
-    """Persist one restore token. Loads and rewrites the store each time --
-    tokens are minted one per session at bring-up, rarely, so the cost of a
-    read-modify-write per token is irrelevant and it keeps concurrent
-    sessions from clobbering each other's freshly saved tokens."""
-    cfg, store = _tokens_load()
-    store[key] = value
-    config.save(cfg)
+def _token_save(role, value):
+    """Persist one restore token.
+
+    In a file of its own, NOT config.json: the app keeps that one in memory
+    and writes it back whole, which would drop every token saved since it
+    started. Private to the user -- a token is standing permission to capture
+    the screen.
+    """
+    store = _tokens_load()
+    store[role] = value
+    path = _tokens_path()
+    tmp = path + ".tmp"
+    try:
+        os.makedirs(config.CONFIG_DIR, exist_ok=True)
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w") as f:
+            json.dump(store, f, indent=2, sort_keys=True)
+        os.replace(tmp, path)
+    except OSError as e:
+        print("  portal: could not save the screen-sharing permission: %s"
+              % e, flush=True)
 
 
 class _Session:
@@ -121,6 +144,7 @@ class _Session:
         self.size = None            # (w, h) the portal reports for the stream
         self.pipeline = None
         self.sink = None
+        self.fd = None              # our PipeWire remote; closed in stop()
         self.sender = bus.get_unique_name()[1:].replace(".", "_")
 
     # -- the request/response dance ---------------------------------------
@@ -174,8 +198,7 @@ class _Session:
         `wait` bounds only the first, interactive Start() -- the consent
         dialog. Once a restore token exists the portal answers immediately.
         """
-        cfg, store = _tokens_load()
-        restore = store.get(self.role)
+        restore = _tokens_load().get(self.role)
 
         # A virtual monitor needs pointer injection, so its session is
         # RemoteDesktop-owned; a mirror is display-only. That distinction is
@@ -245,12 +268,13 @@ class _Session:
         self.node, props = streams[0]
         self.size = tuple(props["size"]) if "size" in props else None
 
-    def build_pipeline(self, fd, caps_for):
-        """Consume the stream over the portal's PipeWire remote `fd`."""
-        caps = caps_for(self.size)
-        # each pipewiresrc needs its own dup of the fd -- GStreamer closes it
+    def build_pipeline(self, caps):
+        """Consume the stream over the portal's PipeWire remote."""
+        # pipewiresrc works on its own duplicate and never closes the fd it
+        # was given, so it stays ours to close (see stop())
+        self.fd = self.open_pipewire_fd()
         desc = _CaptureBackend._pipeline_desc(self.node, caps, self.capture,
-                                              fd=os.dup(fd))
+                                              fd=self.fd)
         self.pipeline = Gst.parse_launch(desc)
         self.pipeline.set_state(Gst.State.PLAYING)
         if self.capture:
@@ -292,6 +316,9 @@ class _Session:
             self.pipeline.set_state(Gst.State.NULL)
             self.pipeline = None
         self.sink = None
+        if self.fd is not None:
+            os.close(self.fd)
+            self.fd = None
         if self.session:
             try:
                 Gio.DBusProxy.new_sync(
@@ -330,6 +357,10 @@ class PortalScreenCapture(_CaptureBackend):
     ready() behave exactly as the Mutter backend's callers expect.
     """
 
+    # Mirror sessions are view-only here (see _Session.open), so there is no
+    # stream to address a click on the glasses or the laptop panel through.
+    MIRROR_INPUT = False
+
     # how long start() waits on a first-run consent dialog before giving up
     CONSENT_WAIT = 120.0
 
@@ -349,29 +380,26 @@ class PortalScreenCapture(_CaptureBackend):
             role = _role_for(kind, arg, ordinal)
             sess = _Session(self.bus, (kind, arg), role, self.capture,
                             self.cursor)
-            sess.open(wait=self.CONSENT_WAIT)
-            fd = sess.open_pipewire_fd()
-            sess.build_pipeline(
-                fd, lambda size, i=idx: self._caps_for_portal(i, size))
-            os.close(fd)
             self._sessions.append(sess)
+            try:
+                sess.open(wait=self.CONSENT_WAIT)
+                sess.build_pipeline(self.CAPS)
+            except Exception:
+                # one refused dialog fails the set: do not leave the others
+                # behind as live monitors nobody is drawing
+                self.stop()
+                raise
             self.pipelines.append(sess.pipeline)
             self.stream_paths[idx] = sess.session
             if self.capture:
                 self.sinks[idx] = sess.sink
         self.started = True
 
-    def _caps_for_portal(self, idx, size):
-        """RGBA, but never a forced width/height.
-
-        The Mutter path forces a virtual stream's size because there the caps
-        DEFINE the monitor. Through the portal the compositor has already
-        fixed the size (KWin makes a 1080p output; our request was advisory),
-        so pinning width/height here only gives videoconvert -- which does not
-        rescale -- a constraint it cannot meet whenever the negotiated size
-        differs by a pixel, and the pipeline fails to link. Let it negotiate;
-        latest()/frame_sizes() read the real size back off the caps."""
-        return "video/x-raw,format=RGBA"
+    # RGBA, but never a forced width/height. On Mutter a virtual stream's
+    # caps DEFINE the monitor; here the compositor has already fixed the size
+    # (KWin makes 1080p), and pinning another one only gives videoconvert --
+    # which does not rescale -- a constraint it cannot meet.
+    CAPS = "video/x-raw,format=RGBA"
 
     def move_pointer(self, index, x, y):
         if index >= len(self._sessions):

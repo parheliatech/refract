@@ -76,6 +76,9 @@ class _CaptureBackend:
     doing the drawing.
     """
 
+    # can the pointer be placed on a ("monitor", ...) stream?
+    MIRROR_INPUT = True
+
     def __init__(self, specs, capture=True, cursor=True):
         self.specs = [(kind, arg) for kind, arg in specs]
         self.capture = capture
@@ -176,6 +179,10 @@ class _CaptureBackend:
             got = self.latest(i)
             out.append((got[1], got[2]) if got else None)
         return out
+
+    def restart_pipelines(self):
+        """Called after every monitor-layout change. Nothing to do unless
+        the backend's streams degrade when that happens (Mutter's do)."""
 
     # -- backend-specific: each subclass implements these -----------------
 
@@ -347,7 +354,10 @@ class MutterScreenCapture(_CaptureBackend):
         self.started = False
 
 
-def mutter_available(bus=None):
+_MUTTER = None          # mutter_available()'s answer, once known
+
+
+def mutter_available():
     """Is Mutter's private ScreenCast API on the session bus?
 
     This -- not $XDG_CURRENT_DESKTOP -- is the question that actually
@@ -355,9 +365,15 @@ def mutter_available(bus=None):
     else, and it is exactly the capability the Mutter backend needs. Checks
     both active and activatable names, since Mutter's services are
     D-Bus-activated and may not be running until first touched.
+
+    Remembered for the life of the process: the desktop does not change under
+    us, and the display-mode code asks on every query.
     """
+    global _MUTTER
+    if _MUTTER is not None:
+        return _MUTTER
     try:
-        bus = bus or Gio.bus_get_sync(Gio.BusType.SESSION, None)
+        bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
         dbus = Gio.DBusProxy.new_sync(
             bus, Gio.DBusProxyFlags.NONE, None,
             "org.freedesktop.DBus", "/org/freedesktop/DBus",
@@ -367,7 +383,8 @@ def mutter_available(bus=None):
         activatable = dbus.call_sync(
             "ListActivatableNames", None, Gio.DBusCallFlags.NONE,
             -1, None).unpack()[0]
-        return SC_NAME in active or SC_NAME in activatable
+        _MUTTER = SC_NAME in active or SC_NAME in activatable
+        return _MUTTER
     except Exception:                                     # noqa: BLE001
         return False
 
@@ -392,6 +409,11 @@ def _backend():
     return PortalScreenCapture
 
 
+def mirror_input():
+    """Can this session's backend place the pointer on a mirrored output?"""
+    return _backend().MIRROR_INPUT
+
+
 def ScreenCapture(specs, capture=True, cursor=True):
     """Open a capture backed by whichever session is running.
 
@@ -400,7 +422,7 @@ def ScreenCapture(specs, capture=True, cursor=True):
     backend on GNOME and the portal backend on KDE, with no call site
     knowing which. Both returned objects share the same public surface
     (start / pump / ready / latest / blit_into / move_pointer / click /
-    frame_sizes / stop, plus the `sizes` property).
+    frame_sizes / restart_pipelines / stop, plus the `sizes` property).
     """
     return _backend()(specs, capture=capture, cursor=cursor)
 

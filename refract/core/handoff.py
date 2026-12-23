@@ -113,10 +113,9 @@ def _output_healthy(app):
         return True
     from refract.core import displaymode
     try:
-        _, _, monitors, _, _ = displaymode.get_state()
+        conn, mode = displaymode.glasses_mode()
     except Exception:                                     # noqa: BLE001
         return True
-    conn = displaymode.find_glasses(monitors)
     if not conn:
         return False
     if app.parked or not getattr(app, "sbs_ok", True):
@@ -125,7 +124,7 @@ def _output_healthy(app):
         # not a fault -- treating it as one parks, fails to resume into SBS,
         # and parks again, every few seconds.
         return True
-    return displaymode.current_mode(monitors, conn) == displaymode.SBS_MODE
+    return mode == displaymode.SBS_MODE
 
 
 def _die_with_parent():

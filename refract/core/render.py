@@ -962,7 +962,14 @@ class App:
         if self._input is not None:
             return self._input
         from refract.core import displaymode
-        from refract.core.vdisplay import ScreenCapture
+        from refract.core.vdisplay import ScreenCapture, mirror_input
+        if not mirror_input():
+            # KDE: the session would ask to share two screens and then be
+            # unable to click on either
+            print("  focus: no pointer injection on this desktop -- click the "
+                  "glasses' display once if keys do nothing", flush=True)
+            self._input = False
+            return None
         try:
             glasses = displaymode.glasses_connector() or self.monitor
             others = [o["connector"] for o in displaymode.list_outputs()

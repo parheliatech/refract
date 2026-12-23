@@ -11,9 +11,8 @@ Two differences from the Mutter path are worth stating plainly:
 
   * kscreen-doctor's JSON carries no EDID, so the glasses cannot be matched
     by vendor there. This reads the raw EDID out of sysfs instead (DE-
-    independent and exactly what identifies the panel), and falls back to
-    the same heuristic the Mutter path uses -- an external output advertising
-    a 1080-tall mode -- when sysfs is unreadable.
+    independent and exactly what identifies the panel). As on the Mutter
+    path there is no guessing beyond that; --monitor is the manual override.
 
   * KScreen applies layout changes to its stored config, where Mutter's
     TEMPORARY method reverts them on logout. Desk already snapshots and
@@ -29,16 +28,12 @@ import os
 import subprocess
 import time
 
+from refract.core.vdisplay import VIRTUAL_PRODUCT
+
 # EDID/PNP tags the Pro XR panel reports -- same set the Mutter path matches.
-VITURE_EDID = ("VITURE", "VTR", "VIT", "CVT")
+VITURE_EDID = ("VITURE", "VTR", "VIT")
 
 SBS_MODE = (3840, 1080)
-
-# KScreen's Output::Type is a numeric enum; 7 is the built-in Panel (eDP/
-# LVDS/DSI), never the glasses. Connector-name prefixes catch the same
-# thing DE-independently, for when the enum ever moves.
-INTERNAL_TYPE = 7
-INTERNAL_PREFIXES = ("eDP", "LVDS", "DSI")
 
 
 def _run(args, timeout=10):
@@ -111,40 +106,34 @@ def _edids():
     return out
 
 
-def _is_internal(output):
-    name = output.get("name", "")
-    return (output.get("type") == INTERNAL_TYPE
-            or name.startswith(INTERNAL_PREFIXES))
-
-
-def glasses_connector():
-    """KScreen name of the VITURE output: by EDID vendor, else the external
-    output that looks like the glasses (non-internal, 1080-capable).
-
-    Matched against CONNECTED outputs, not just enabled ones -- same as the
-    Mutter path, whose GetCurrentState lists every attached monitor. The
-    desktop may have the glasses' display disabled (a leftover config, or
-    mid-handoff); they are still the glasses, and skipping them here would
-    hand the fallback below to whatever ordinary monitor is also attached.
-    """
-    state = _state()
-    if not state:
-        return None
-    outputs = [o for o in state.get("outputs", []) if o.get("connected")]
-    names = {o["name"] for o in outputs}
-
+def _find_glasses(state):
+    """Matched against CONNECTED outputs, not just enabled ones -- same as
+    Mutter's GetCurrentState, which lists every attached monitor. The desktop
+    may have the glasses' display disabled; they are still the glasses."""
+    names = {o["name"] for o in state.get("outputs", []) if o.get("connected")}
     for conn, (vendor, model) in _edids().items():
         tag = ("%s %s" % (vendor, model)).upper()
         if conn in names and any(t in tag for t in VITURE_EDID):
             return conn
-
-    for o in outputs:
-        if _is_internal(o):
-            continue
-        heights = {m["size"]["height"] for m in o.get("modes", [])}
-        if 1080 in heights:
-            return o["name"]
     return None
+
+
+def glasses_connector():
+    """KScreen name of the VITURE output, by EDID -- or None."""
+    state = _state()
+    return _find_glasses(state) if state else None
+
+
+def glasses_mode():
+    """See displaymode.glasses_mode()."""
+    state = _state()
+    if not state:
+        raise RuntimeError("kscreen-doctor gave no answer")
+    conn = _find_glasses(state)
+    for o in state.get("outputs", []):
+        if conn and o.get("name") == conn:
+            return conn, (_mode_size(o) if _current_mode(o) else None)
+    return conn, None
 
 
 def list_outputs():
@@ -163,6 +152,8 @@ def list_outputs():
             continue
         cur = _current_mode(o)
         vendor, product = edids.get(o["name"], ("", ""))
+        if o["name"].startswith("Virtual-"):
+            product = VIRTUAL_PRODUCT           # as Mutter names its own
         out.append({
             "connector": o["name"],
             "vendor": vendor,
