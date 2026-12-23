@@ -680,7 +680,7 @@ Once that driver is gone, the node reverts to the kernel default
 (`root:root`, no group), `lsusb` still sees the device (read-only), but the
 vendor SDK's `init()` silently fails to *claim* it and reports a generic
 "are the glasses plugged in?" — confusing when they plainly are. Fixed with
-`udev/99-refract-xr.rules` (installed via `tools/install-udev-rule.sh`,
+`udev/70-refract.rules` (installed via `tools/install-udev-rule.sh`,
 kept separate from the deliberately root-free `install.sh`) granting access
 independent of whatever other XR software has or hasn't been installed.
 `install.sh` now also detects (but does not silently fix) an unwritable

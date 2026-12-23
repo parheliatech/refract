@@ -11,8 +11,10 @@
 set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-RULE_SRC="$REPO/udev/99-refract-xr.rules"
-RULE_DEST="/etc/udev/rules.d/99-refract-xr.rules"
+RULE_SRC="$REPO/udev/70-refract.rules"
+RULE_DEST="/etc/udev/rules.d/70-refract.rules"
+# what this script installed up to 0.1.4; too late in the order to work fully
+RULE_OLD="/etc/udev/rules.d/99-refract-xr.rules"
 
 if [ ! -f "$RULE_SRC" ]; then
   echo "  missing $RULE_SRC -- run this from a Refract checkout" >&2
@@ -21,6 +23,7 @@ fi
 
 echo "  installing $RULE_DEST (needs sudo)"
 sudo install -Dm644 "$RULE_SRC" "$RULE_DEST"
+sudo rm -f "$RULE_OLD"
 sudo udevadm control --reload-rules
 sudo udevadm trigger --subsystem-match=usb
 echo "  done. Unplug and replug the glasses' USB cable for it to take effect"

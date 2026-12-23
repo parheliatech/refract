@@ -1206,6 +1206,23 @@ def test_config_load():
         shutil.rmtree(d, ignore_errors=True)
 
 
+def test_udev_rule():
+    """The rule's file name decides whether it works: systemd acts on the
+    uaccess tag in 73-seat-late.rules, so ours has to sort before that."""
+    print("udev rule")
+    import fnmatch
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    names = [n for n in os.listdir(os.path.join(root, "udev"))
+             if n.endswith(".rules")]
+    check("one rule file, read before 73-seat-late.rules",
+          len(names) == 1 and names[0] < "73-seat-late.rules", str(names))
+    check("...not named like an XRLinuxDriver leftover (see conflicts.py)",
+          not fnmatch.fnmatch(names[0], "70-*-xr.rules"))
+    for path in ("packaging/build-deb.sh", "tools/install-udev-rule.sh"):
+        with open(os.path.join(root, path)) as f:
+            check("%s installs that file" % path, names[0] in f.read())
+
+
 def test_find_glasses():
     """By EDID only -- an ordinary 1080p monitor is never 'the glasses'."""
     from refract.core.displaymode import find_glasses
@@ -1778,6 +1795,7 @@ def main():
     test_follow_easing()
     test_config_load()
     test_find_glasses()
+    test_udev_rule()
     test_device_prober()
     print("\n  %d checks passed" % len(PASS))
     return 0

@@ -14,6 +14,13 @@
 # its own so hardware access does not depend on another project's installer
 # having run first.
 #
+# The number in this file's name matters: systemd turns the uaccess tag into
+# a permission in 73-seat-late.rules, so a tag set after that is missed when
+# the glasses are plugged in.
+# (Refract up to 0.1.4 shipped this as 99-refract-xr.rules, and worked only
+# for members of plugdev.) Not "70-*-xr.rules" either: refract.core.conflicts
+# takes files named like that for XRLinuxDriver leftovers.
+#
 # TAG+="uaccess" covers the systemd-logind desktop case (the seat's active
 # user gets access automatically, no group membership needed); GROUP is a
 # fallback for setups without logind seat management.

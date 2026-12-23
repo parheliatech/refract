@@ -14,7 +14,7 @@
 #   /usr/lib/refract/refract/...                 the Python package
 #   /usr/lib/refract/refract/core/librefract_blit.so
 #   /usr/lib/refract/sdk/libs/libviture_one_sdk.so   VITURE's runtime library
-#   /usr/lib/udev/rules.d/99-refract-xr.rules    USB access for the glasses
+#   /usr/lib/udev/rules.d/70-refract.rules       USB access for the glasses
 #   /usr/share/{applications,icons,doc}/...
 #
 # Deliberately NOT included: libglasses.so, libcarina_vio.so and OpenCV --
@@ -56,7 +56,7 @@ git archive HEAD refract assets udev | tar -x -C "$STAGE/usr/lib/refract"
 # only the package belongs under /usr/lib/refract; move the rest to /usr/share
 mkdir -p "$STAGE/usr/lib/udev/rules.d" "$STAGE/usr/share/icons/hicolor/scalable/apps" \
          "$STAGE/usr/share/applications" "$STAGE/usr/share/doc/refract" "$STAGE/usr/bin"
-mv "$STAGE/usr/lib/refract/udev/99-refract-xr.rules" "$STAGE/usr/lib/udev/rules.d/"
+mv "$STAGE/usr/lib/refract/udev/70-refract.rules" "$STAGE/usr/lib/udev/rules.d/"
 for s in 16 24 32 48 64 128 256 512; do
   install -Dm644 "$STAGE/usr/lib/refract/assets/icons/refract-$s.png" \
     "$STAGE/usr/share/icons/hicolor/${s}x${s}/apps/refract.png"
@@ -130,7 +130,7 @@ EOF
 # ---- permissions and build ------------------------------------------------
 find "$STAGE" -type d -exec chmod 755 {} +
 find "$STAGE/usr/lib/refract" -type f ! -name '*.so' -exec chmod 644 {} +
-chmod 644 "$STAGE/usr/lib/udev/rules.d/99-refract-xr.rules"
+chmod 644 "$STAGE/usr/lib/udev/rules.d/70-refract.rules"
 mkdir -p "$DIST"
 fakeroot dpkg-deb --root-owner-group -Zxz --build "$STAGE" "$DIST/$PKG.deb" >/dev/null
 say "built $DIST/$PKG.deb"

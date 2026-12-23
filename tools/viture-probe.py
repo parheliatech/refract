@@ -198,7 +198,7 @@ def main():
     non_mic = [p for _, _, p in found if p != MIC_PID]
     if non_mic:
         print("  Suggested udev rule -- write to")
-        print("  /etc/udev/rules.d/99-viture.rules :\n")
+        print("  /etc/udev/rules.d/70-viture.rules :\n")
         print('    SUBSYSTEM=="usb", ATTR{idVendor}=="35ca", MODE="0666", '
               'TAG+="uaccess"')
         print('    KERNEL=="hidraw*", ATTRS{idVendor}=="35ca", MODE="0666", '
