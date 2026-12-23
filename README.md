@@ -300,9 +300,11 @@ See `docs/THIRD-PARTY.md` (installed under `/usr/share/doc/refract`).
 ### As an AppImage (experimental)
 
 One file that needs no installation, for distributions the `.deb` does not
-cover. It has only been tried on Ubuntu 26.04, plus a start-up test on Ubuntu
-22.04, Fedora 43 and Arch; not on SteamOS, and not yet with the glasses.
-There is no download yet: build it with `packaging/build-appimage.sh`.
+cover. It has only been tried with the glasses on Ubuntu 26.04 with GNOME,
+plus a start-up test on Ubuntu 22.04, Fedora 43 and Arch; not on KDE or
+SteamOS. Download it from the
+[Releases page](https://github.com/parheliatech/refract/releases), or build it
+with `packaging/build-appimage.sh`.
 
 ```bash
 chmod +x Refract-*.AppImage
