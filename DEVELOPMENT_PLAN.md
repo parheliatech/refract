@@ -18,6 +18,14 @@
 > Mentions of them further down are history. Do not re-add a launcher.
 
 > **Where things stand (2026-10-05, night) -- read this first when resuming.**
+> **0.1.6 is released** (2026-12-22, tag `v0.1.6`): Desk only (see above),
+> and two HUD fixes. The click-to-focus session dies on every monitor or
+> layout change, so it is now replaced after one (`App._input_stale`); and
+> the row the HUD opens on no longer fires by dwell, which used to restart
+> Desk, and so change the displays, while the menu was only being read.
+> Window tests can run in a headless `gnome-shell` with its own D-Bus and
+> PipeWire; that does not cover click-to-focus or monitor arrangement.
+>
 > **0.1.5 is released** (2026-12-22, tag `v0.1.5`): Desk "Smooth lines"
 > (4 samples per pixel, on by default), "Blank laptop screen" through logind
 > (GNOME 49 removed the old interface), and the udev rule renamed to
