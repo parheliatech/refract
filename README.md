@@ -276,6 +276,9 @@ if Refract is not running or does not know the command.
 - **Ubuntu 26.04 with GNOME 50 on Wayland.** That is what Refract is built and
   tested on. Virtual monitors come from GNOME's own APIs, so there is no X11
   path, and other GNOME versions are untested.
+- **KDE Plasma 6 on Wayland is experimental.** It needs `kscreen-doctor`. The
+  first run asks to share the screen once per Desk monitor: approve each one and
+  allow it to be restored later, or it will ask every time.
 - A laptop from roughly the last decade. It does not need a discrete GPU; it
   was built on a mid-range 2017 ultrabook.
 
@@ -341,7 +344,7 @@ to your displays survives a logout.
 | Refract says the **VITURE library could not load** | The package is incomplete. Reinstall it (`sudo apt install --reinstall refract`), or re-run `./install.sh` from a checkout. |
 | Won't start, or "SDK init() failed" | Something else has the glasses. Refract checks for this itself and offers to stop or remove it (Breezy Desktop is the usual culprit); or run `refract --conflicts stop`. |
 | Temple taps do nothing, or only sometimes | Check **Global Settings → Accelerometer stream** is **on** (the startup log says "extended report" when it is), tap three crisp times on the **same** side, and run `refract --log-tap` in a terminal to see what the detector sees. If your glasses refuse the stream, the log says so and taps fall back to the unreliable detector; use nods or the `H` key instead. |
-| The HUD opens but keys do nothing | GNOME kept the keyboard focus. Use look-and-hold or the mouse, or click the glasses' display once. |
+| The HUD opens but keys do nothing | The desktop kept the keyboard focus. Use look-and-hold or the mouse, or click the glasses' display once. |
 | Desk screens are black | Your session is not Wayland, or a dependency is missing: reinstall the package. |
 | The pointer **freezes on a side screen** until the screen changes | A known GNOME 50 behaviour: a virtual monitor sends no new picture when only the pointer moves. Moving a window or typing refreshes it. |
 | Side screens feel laggy | Fixed in 0.1.4. If you still see it after a Desk layout change, report it with `refract` run from a terminal. |
